@@ -1,0 +1,15 @@
+default_install_hook_types: [pre-commit, commit-msg]
+
+repos:
+  - repo: local
+    hooks:
+      - id: leakguard
+        name: leak guard (staged files)
+        entry: python tools/leakguard.py
+        language: system
+        stages: [pre-commit]
+      - id: leakguard-commit-msg
+        name: leak guard (commit message)
+        entry: python tools/leakguard.py --commit-msg
+        language: system
+        stages: [commit-msg]
