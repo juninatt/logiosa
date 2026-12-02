@@ -159,9 +159,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         hits.extend(scan_file(path, private))
 
     if hits:
-        print(
-            "leakguard: commit blocked. Remove these or mark the line 'leakguard: allow':"
-        )
+        print("leakguard: commit blocked by these matches:")
         for hit in hits:
             print(f"  {hit}")
         return 1
