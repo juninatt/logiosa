@@ -50,3 +50,32 @@ jobs:
 
       - name: Pytest
         run: uv run --no-sync python -m pytest --cov --cov-report=term
+
+  lowest:
+    # Proves that the minimum versions declared in pyproject.toml really work.
+    name: Lowest dependency versions, Python ${{ matrix.python-version }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+
+      - name: Install the lowest allowed direct dependencies
+        run: uv sync --resolution lowest-direct
+
+      - name: Show the versions under test
+        run: uv pip list
+
+      - name: Pytest
+        run: uv run --no-sync python -m pytest
