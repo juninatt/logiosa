@@ -1,4 +1,5 @@
 import gzip
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -171,3 +172,115 @@ def test_reads_a_gzipped_fixture(tmp_path: Path) -> None:
     log_file = _write(tmp_path / "valid.txt.gz", gzip.compress(data))
 
     assert len(list(read_log_lines(log_file))) == 12
+
+
+# zip
+
+
+def _zip(path: Path, members: dict[str, bytes]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in members.items():
+            archive.writestr(name, data)
+    return path
+
+
+def _mark_first_file_encrypted(archive: Path) -> None:
+    """Set the encrypted flag of the first file, which zipfile cannot write."""
+    data = bytearray(archive.read_bytes())
+    data[6] |= 0x1  # flag in the local file header
+    data[data.find(b"PK\x01\x02") + 8] |= 0x1  # flag in the central directory
+    archive.write_bytes(bytes(data))
+
+
+def test_zip_files_are_read_in_name_order(tmp_path: Path) -> None:
+    archive = _zip(tmp_path / "logs.zip", {"b.txt": b"second\n", "a.txt": b"first\n"})
+
+    assert list(read_log_lines(archive)) == [
+        LogLine("first", f"{archive}/a.txt", 1),
+        LogLine("second", f"{archive}/b.txt", 1),
+    ]
+
+
+def test_zip_is_recognised_by_content_not_name(tmp_path: Path) -> None:
+    archive = _zip(tmp_path / "export.bin", {"a.txt": b"first\n"})
+
+    assert _texts(archive) == ["first"]
+
+
+def test_gzip_file_inside_zip_is_decompressed(tmp_path: Path) -> None:
+    archive = _zip(tmp_path / "logs.zip", {"a.log.gz": gzip.compress(b"first\n")})
+
+    assert _texts(archive) == ["first"]
+
+
+def test_folders_hidden_files_and_archive_metadata_are_skipped(tmp_path: Path) -> None:
+    archive = _zip(
+        tmp_path / "logs.zip",
+        {
+            "day/": b"",
+            "day/a.txt": b"first\n",
+            "day/.hidden": b"secret\n",
+            "__MACOSX/day/._a.txt": b"metadata\n",
+        },
+    )
+
+    assert _texts(archive) == ["first"]
+
+
+def test_damaged_zip_archive_is_reported(tmp_path: Path) -> None:
+    data = _zip(tmp_path / "ok.zip", {"a.txt": b"first\n" * 100}).read_bytes()
+    archive = _write(tmp_path / "cut.zip", data[: len(data) // 2])
+
+    assert list(read_log_lines(archive)) == [
+        InputIssue(
+            str(archive),
+            0,
+            "the zip archive is damaged or incomplete and could not be opened",
+        )
+    ]
+
+
+def test_damaged_file_in_zip_is_reported_and_the_next_file_is_read(
+    tmp_path: Path,
+) -> None:
+    archive = tmp_path / "logs.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED) as writer:
+        writer.writestr("a.txt", b"first\n" * 2000)
+        writer.writestr("b.txt", b"second\n")
+    data = bytearray(archive.read_bytes())
+    data[data.find(b"first")] = ord("F")  # breaks the checksum of a.txt
+    archive.write_bytes(bytes(data))
+
+    *log_lines, issue, last = read_log_lines(archive)
+
+    # The checksum is checked when the last block is read, so the log lines
+    # before that block are still read.
+    assert log_lines, "the readable part is still read"
+    assert isinstance(issue, InputIssue)
+    assert issue.source == f"{archive}/a.txt"
+    assert last == LogLine("second", f"{archive}/b.txt", 1)
+
+
+def test_encrypted_file_in_zip_is_reported(tmp_path: Path) -> None:
+    archive = _zip(tmp_path / "logs.zip", {"a.txt": b"x\n", "b.txt": b"second\n"})
+    _mark_first_file_encrypted(archive)
+
+    items = list(read_log_lines(archive))
+
+    assert items[0] == InputIssue(
+        f"{archive}/a.txt", 0, "the file is encrypted and could not be read"
+    )
+    assert items[1] == LogLine("second", f"{archive}/b.txt", 1)
+
+
+def test_reads_every_fixture_from_a_zip(tmp_path: Path) -> None:
+    fixtures = sorted(FIXTURES.glob("*.txt"))
+    archive = _zip(
+        tmp_path / "fixtures.zip", {p.name: p.read_bytes() for p in fixtures}
+    )
+
+    from_zip = _texts(archive)
+    from_files = [text for p in fixtures for text in _texts(p)]
+
+    assert from_zip == from_files

@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Windows line endings and invalid UTF-8.
 - Gzip-compressed log files are read directly, recognised by their content.
   A damaged or incomplete gzip file is read as far as possible and reported.
+- Zip archives are read file by file without unpacking them to disk; damaged,
+  incomplete or encrypted files inside are reported and the rest is read.
 
 ### Changed
 

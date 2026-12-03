@@ -7,20 +7,26 @@ with Unix line endings. Bytes that are not valid UTF-8 are replaced instead of
 stopping the run, because corrupt log lines are reported as findings later.
 
 Gzip files are recognised by their content, not their name, and are
-decompressed while they are read. A gzip file that is damaged or ends early
-does not stop the run: every log line that can be read is yielded, followed by
-an `InputIssue` that later becomes a critical finding.
+decompressed while they are read. Zip archives are also recognised by their
+content; every file inside them is read in turn, without unpacking anything
+to disk. Compressed data that is damaged or ends early does not stop the run:
+every log line that can be read is yielded, followed by an `InputIssue` that
+later becomes a critical finding.
 """
 
 import gzip
+import zipfile
 import zlib
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
-from io import BufferedIOBase
-from pathlib import Path
+from functools import partial
+from pathlib import Path, PurePosixPath
+from typing import IO
 
 _GLOB_CHARACTERS = frozenset("*?[")
 _GZIP_MAGIC = b"\x1f\x8b"
+_ZIP_MAGIC = b"PK\x03\x04"
+_ZIP_ENCRYPTED = 0x1  # general purpose flag bit for an encrypted file
 
 
 class InputError(Exception):
@@ -94,39 +100,89 @@ def resolve_inputs(specs: Iterable[str]) -> list[Path]:
 def read_log_lines(path: Path) -> Iterator[LogLine | InputIssue]:
     """Read a file as a stream of log lines.
 
+    A zip archive is read file by file, in name order. Each file inside it is
+    shown as ``archive.zip/name``, and may itself be gzip-compressed.
+
     Args:
         path: The file to read.
 
     Yields:
         Each log line with its source and line number. An empty last line,
-        left by a final line ending, is not yielded. If a gzip file is damaged
-        or ends early, an `InputIssue` follows the last readable log line and
-        reading of that file stops.
+        left by a final line ending, is not yielded. If compressed data is
+        damaged or ends early, an `InputIssue` follows the last readable log
+        line of that file, and reading continues with the next file.
     """
-    source = str(path)
-    line_no = 0
-    with _open_binary(path) as stream:
-        try:
-            for raw in stream:
-                line_no += 1
-                text = raw.decode("utf-8", errors="replace").removesuffix("\n")
-                yield LogLine(text.removesuffix("\r"), source, line_no)
-        except (gzip.BadGzipFile, EOFError, zlib.error):
-            yield InputIssue(
-                source,
-                line_no,
-                "the gzip file is damaged or incomplete; log lines after line "
-                f"{line_no} could not be read",
-            )
-
-
-def _open_binary(path: Path) -> BufferedIOBase:
-    """Open a file for reading bytes, decompressing it if it is gzip."""
     with path.open("rb") as probe:
-        is_gzip = probe.read(len(_GZIP_MAGIC)) == _GZIP_MAGIC
-    if is_gzip:
-        return gzip.open(path, "rb")
-    return path.open("rb")
+        is_zip = probe.read(len(_ZIP_MAGIC)) == _ZIP_MAGIC
+    if is_zip:
+        yield from _read_zip(path)
+    else:
+        yield from _read_file(str(path), lambda: path.open("rb"))
+
+
+def _read_zip(path: Path) -> Iterator[LogLine | InputIssue]:
+    """Read every file inside a zip archive, in name order."""
+    try:
+        archive = zipfile.ZipFile(path)
+    except zipfile.BadZipFile:
+        yield InputIssue(
+            str(path),
+            0,
+            "the zip archive is damaged or incomplete and could not be opened",
+        )
+        return
+
+    with archive:
+        for info in sorted(archive.infolist(), key=lambda info: info.filename):
+            if info.is_dir() or _is_hidden_member(info.filename):
+                continue
+            source = f"{path}/{info.filename}"
+            if info.flag_bits & _ZIP_ENCRYPTED:
+                yield InputIssue(
+                    source, 0, "the file is encrypted and could not be read"
+                )
+                continue
+            yield from _read_file(source, partial(archive.open, info))
+
+
+def _read_file(
+    source: str, open_raw: Callable[[], IO[bytes]]
+) -> Iterator[LogLine | InputIssue]:
+    """Read one file, plain or gzip-compressed, as a stream of log lines.
+
+    Args:
+        source: The name of the file as shown to the user.
+        open_raw: Opens the file's raw bytes; called once to detect gzip and
+            once to read.
+
+    Yields:
+        Each log line, and an `InputIssue` if compressed data is damaged.
+    """
+    line_no = 0
+    try:
+        with open_raw() as probe:
+            is_gzip = probe.read(len(_GZIP_MAGIC)) == _GZIP_MAGIC
+        with open_raw() as raw:
+            stream: IO[bytes] | gzip.GzipFile = (
+                gzip.GzipFile(fileobj=raw) if is_gzip else raw
+            )
+            for chunk in stream:
+                line_no += 1
+                text = chunk.decode("utf-8", errors="replace").removesuffix("\n")
+                yield LogLine(text.removesuffix("\r"), source, line_no)
+    except (gzip.BadGzipFile, zipfile.BadZipFile, EOFError, zlib.error):
+        yield InputIssue(
+            source,
+            line_no,
+            "the compressed data is damaged or incomplete; log lines after "
+            f"line {line_no} could not be read",
+        )
+
+
+def _is_hidden_member(name: str) -> bool:
+    """Tell whether a file in a zip archive is hidden or archive metadata."""
+    parts = PurePosixPath(name).parts
+    return any(part.startswith(".") or part == "__MACOSX" for part in parts)
 
 
 def _expand(spec: str) -> list[Path]:
