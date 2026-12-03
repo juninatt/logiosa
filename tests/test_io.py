@@ -1,4 +1,5 @@
 import gzip
+import io
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -9,6 +10,7 @@ from logiosa.io import (
     InputError,
     InputIssue,
     LogLine,
+    buffered_stdin,
     read_log_lines,
     resolve_inputs,
 )
@@ -284,3 +286,37 @@ def test_reads_every_fixture_from_a_zip(tmp_path: Path) -> None:
     from_files = [text for p in fixtures for text in _texts(p)]
 
     assert from_zip == from_files
+
+
+# stdin
+
+
+def test_stdin_is_buffered_and_can_be_read_twice() -> None:
+    with buffered_stdin(io.BytesIO(b"first\nsecond\n")) as path:
+        first_pass = list(read_log_lines(path, source="<stdin>"))
+        second_pass = list(read_log_lines(path, source="<stdin>"))
+
+    assert (
+        first_pass
+        == second_pass
+        == [
+            LogLine("first", "<stdin>", 1),
+            LogLine("second", "<stdin>", 2),
+        ]
+    )
+
+
+def test_buffered_stdin_is_deleted_afterwards_also_on_error() -> None:
+    with pytest.raises(RuntimeError), buffered_stdin(io.BytesIO(b"x\n")) as path:
+        assert path.exists()
+        raise RuntimeError
+    assert not path.exists()
+
+
+def test_compressed_stdin_is_recognised(tmp_path: Path) -> None:
+    archive = _zip(tmp_path / "logs.zip", {"a.txt": b"first\n"})
+
+    with buffered_stdin(io.BytesIO(archive.read_bytes())) as path:
+        items = list(read_log_lines(path, source="<stdin>"))
+
+    assert items == [LogLine("first", "<stdin>/a.txt", 1)]

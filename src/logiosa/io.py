@@ -15,9 +15,14 @@ later becomes a critical finding.
 """
 
 import gzip
+import os
+import shutil
+import sys
+import tempfile
 import zipfile
 import zlib
 from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path, PurePosixPath
@@ -97,7 +102,9 @@ def resolve_inputs(specs: Iterable[str]) -> list[Path]:
     return files
 
 
-def read_log_lines(path: Path) -> Iterator[LogLine | InputIssue]:
+def read_log_lines(
+    path: Path, source: str | None = None
+) -> Iterator[LogLine | InputIssue]:
     """Read a file as a stream of log lines.
 
     A zip archive is read file by file, in name order. Each file inside it is
@@ -105,6 +112,8 @@ def read_log_lines(path: Path) -> Iterator[LogLine | InputIssue]:
 
     Args:
         path: The file to read.
+        source: The name shown to the user; the path when not given. Used
+            for buffered stdin, whose temporary file name means nothing.
 
     Yields:
         Each log line with its source and line number. An empty last line,
@@ -114,19 +123,46 @@ def read_log_lines(path: Path) -> Iterator[LogLine | InputIssue]:
     """
     with path.open("rb") as probe:
         is_zip = probe.read(len(_ZIP_MAGIC)) == _ZIP_MAGIC
+    name = str(path) if source is None else source
     if is_zip:
-        yield from _read_zip(path)
+        yield from _read_zip(path, name)
     else:
-        yield from _read_file(str(path), lambda: path.open("rb"))
+        yield from _read_file(name, lambda: path.open("rb"))
 
 
-def _read_zip(path: Path) -> Iterator[LogLine | InputIssue]:
+@contextmanager
+def buffered_stdin(stream: IO[bytes] | None = None) -> Iterator[Path]:
+    """Copy standard input to a temporary file so it can be read twice.
+
+    Validation reads all input before the analysis reads it again, and stdin
+    can only be read once. The copy is made in chunks, so memory use stays
+    flat. The temporary file is created with private permissions in the
+    user's own temporary directory, and is deleted when the block ends, also
+    after an error, because it holds log content.
+
+    Args:
+        stream: The stream to copy; ``sys.stdin.buffer`` when not given.
+
+    Yields:
+        The path of the temporary file. Read it with ``source="<stdin>"``.
+    """
+    handle, name = tempfile.mkstemp(prefix="logiosa-stdin-")
+    path = Path(name)
+    try:
+        with os.fdopen(handle, "wb") as copy:
+            shutil.copyfileobj(sys.stdin.buffer if stream is None else stream, copy)
+        yield path
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def _read_zip(path: Path, name: str) -> Iterator[LogLine | InputIssue]:
     """Read every file inside a zip archive, in name order."""
     try:
         archive = zipfile.ZipFile(path)
     except zipfile.BadZipFile:
         yield InputIssue(
-            str(path),
+            name,
             0,
             "the zip archive is damaged or incomplete and could not be opened",
         )
@@ -136,7 +172,7 @@ def _read_zip(path: Path) -> Iterator[LogLine | InputIssue]:
         for info in sorted(archive.infolist(), key=lambda info: info.filename):
             if info.is_dir() or _is_hidden_member(info.filename):
                 continue
-            source = f"{path}/{info.filename}"
+            source = f"{name}/{info.filename}"
             if info.flag_bits & _ZIP_ENCRYPTED:
                 yield InputIssue(
                     source, 0, "the file is encrypted and could not be read"

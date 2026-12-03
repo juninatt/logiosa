@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A damaged or incomplete gzip file is read as far as possible and reported.
 - Zip archives are read file by file without unpacking them to disk; damaged,
   incomplete or encrypted files inside are reported and the rest is read.
+- Log lines can be piped in on standard input; they are buffered in a private
+  temporary file that is deleted afterwards.
 
 ### Changed
 
