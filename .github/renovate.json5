@@ -35,12 +35,22 @@
       description: 'Workflow actions are CI changes',
       matchManagers: ['github-actions'],
       semanticCommitType: 'ci',
+    },
+    {
+      description: 'Workflow actions: non-major updates in one pull request',
+      matchManagers: ['github-actions'],
+      matchUpdateTypes: ['minor', 'patch', 'digest', 'pinDigest'],
       groupName: 'GitHub Actions',
     },
     {
       description: 'Pre-commit hooks are chores',
       matchManagers: ['pre-commit'],
       semanticCommitType: 'chore',
+    },
+    {
+      description: 'Pre-commit hooks: non-major updates in one pull request',
+      matchManagers: ['pre-commit'],
+      matchUpdateTypes: ['minor', 'patch', 'digest', 'pinDigest'],
       groupName: 'pre-commit hooks',
     },
     {
@@ -58,7 +68,9 @@
       groupName: 'runtime libraries',
     },
     {
-      description: 'Major versions wait longer and always get their own pull request',
+      // Groups above only match non-major updates, so each major update
+      // gets a pull request of its own.
+      description: 'Major versions wait longer',
       matchUpdateTypes: ['major'],
       minimumReleaseAge: '14 days',
     },
