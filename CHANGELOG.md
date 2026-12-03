@@ -14,3 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Leak guard pre-commit hooks that block secrets, log files and private
   patterns in files and commit messages.
 - Continuous integration on Windows with ruff, mypy and pytest.
+
+### Fixed
+
+- Raise the minimum versions of `typer` (0.13) and `pyyaml` (6.0.1): the
+  previous minimums failed with current `click` and on Python 3.12.
