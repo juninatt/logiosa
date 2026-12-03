@@ -9,11 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Project skeleton with the `wl`, `logiosa` and `wingardium-logiosa` commands
-  and a `--version` option.
+- Project skeleton with the `logiosa` command, its short alias `wl`, and a
+  `--version` option.
 - Leak guard pre-commit hooks that block secrets, log files and private
   patterns in files and commit messages.
 - Continuous integration on Windows with ruff, mypy and pytest.
+
+### Changed
+
+- Renamed the project from `wingardium-logiosa` to `logiosa`: the package,
+  the import package and the repository. The `wingardium-logiosa` command is
+  gone; use `logiosa` or `wl`.
 
 ### Fixed
 

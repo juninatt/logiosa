@@ -1,9 +1,9 @@
-"""wingardium-logiosa: lift the important log lines above the noise."""
+"""logiosa: lift the important log lines above the noise."""
 
 from importlib.metadata import PackageNotFoundError, version
 
 try:
-    __version__ = version("wingardium-logiosa")
+    __version__ = version("logiosa")
 except PackageNotFoundError:  # pragma: no cover - uninstalled source tree
     __version__ = "0.0.0"
 

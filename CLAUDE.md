@@ -1,7 +1,8 @@
-# wingardium-logiosa – project guide
+# logiosa – project guide
 
-The name is a pun on a levitation charm: the tool lifts the important log lines
-above the noise. Aliases: `wl` and `logiosa`. Documentation uses `wl`.
+The name is a pun on a well-known levitation charm: the tool lifts the
+important log lines above the noise. The command is `logiosa`, with the short
+alias `wl`. Documentation uses `wl`.
 
 Architecture and logic decisions are recorded in `DECISIONS.md`.
 
@@ -170,8 +171,7 @@ Structure is described as *correct* (the format). Content is described as
 ## 7. Tech stack and layout
 
 - Python 3.11+, `pyproject.toml`, `src/` layout, import package
-  `wingardium_logiosa`, console scripts `wingardium-logiosa`, `logiosa` and
-  `wl`.
+  `logiosa`, console scripts `logiosa` and `wl`.
 - uv for development (with `uv.lock`); installable with plain `pip install .`.
 - Typer, Rich, PyYAML with pydantic, platformdirs, tzdata.
 - ruff (lint and format), mypy (strict on `src`, `tests` and `tools`),

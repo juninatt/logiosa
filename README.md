@@ -1,8 +1,11 @@
-# wingardium-logiosa
+# logiosa
 
 A command-line tool that lifts the important lines out of noisy, structured
 logs. It filters away the noise and detects known fault patterns, attributing
 each finding to the component that caused it.
+
+The name is a pun on a well-known levitation charm: it lifts the important
+lines above the noise.
 
 > **Status:** early development. Only `wl --version` works so far. The
 > planned behaviour is described in [CLAUDE.md](CLAUDE.md) and the design
@@ -36,22 +39,22 @@ follow in v1.0.0.
 With [uv](https://docs.astral.sh/uv/):
 
 ```
-uv tool install git+https://github.com/juninatt/wingardium-logiosa
+uv tool install git+https://github.com/juninatt/logiosa
 ```
 
 With pip:
 
 ```
-pip install git+https://github.com/juninatt/wingardium-logiosa
+pip install git+https://github.com/juninatt/logiosa
 ```
 
-Both install the commands `wl`, `logiosa` and `wingardium-logiosa`.
+Both install the command `logiosa` and its short alias `wl`.
 
 ## Development
 
 ```
-git clone https://github.com/juninatt/wingardium-logiosa
-cd wingardium-logiosa
+git clone https://github.com/juninatt/logiosa
+cd logiosa
 uv sync
 uv run pre-commit install
 ```

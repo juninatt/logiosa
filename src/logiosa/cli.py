@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from wingardium_logiosa import __version__
+from logiosa import __version__
 
 app = typer.Typer(
     name="wl",
@@ -19,7 +19,7 @@ app = typer.Typer(
 
 def _print_version(value: bool) -> None:
     if value:
-        typer.echo(f"wingardium-logiosa {__version__}")
+        typer.echo(f"logiosa {__version__}")
         raise typer.Exit
 
 
