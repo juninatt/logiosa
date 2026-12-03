@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Continuous integration on Windows with ruff, mypy and pytest.
 - Built-in example config with an invented log format and invented modules,
   so the tool can be tried and tested without real logs.
+- Streamed reading of log files, directories and glob patterns, tolerant of
+  Windows line endings and invalid UTF-8.
 
 ### Changed
 
