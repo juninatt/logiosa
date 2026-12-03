@@ -1,0 +1,66 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['config:recommended'],
+
+  // When Renovate may open pull requests.
+  timezone: 'Europe/Stockholm',
+  schedule: ['before 6am on monday'],
+  prConcurrentLimit: 5,
+
+  // Wait before proposing fresh releases, so broken ones are caught upstream.
+  minimumReleaseAge: '7 days',
+
+  // Conventional Commits with a scope, e.g. "build(deps): update ruff to v0.9.1".
+  semanticCommits: 'enabled',
+  semanticCommitScope: 'deps',
+
+  // The pre-commit manager is opt-in in Renovate.
+  'pre-commit': {
+    enabled: true,
+  },
+
+  // Refresh uv.lock monthly so indirect dependencies stay current too.
+  lockFileMaintenance: {
+    enabled: true,
+    schedule: ['before 6am on the first day of the month'],
+  },
+
+  packageRules: [
+    {
+      description: 'Python dependencies are build changes',
+      matchManagers: ['pep621'],
+      semanticCommitType: 'build',
+    },
+    {
+      description: 'Workflow actions are CI changes',
+      matchManagers: ['github-actions'],
+      semanticCommitType: 'ci',
+      groupName: 'GitHub Actions',
+    },
+    {
+      description: 'Pre-commit hooks are chores',
+      matchManagers: ['pre-commit'],
+      semanticCommitType: 'chore',
+      groupName: 'pre-commit hooks',
+    },
+    {
+      description: 'Development tools: minor and patch updates in one pull request',
+      matchManagers: ['pep621'],
+      matchPackageNames: ['mypy', 'pre-commit', 'pytest', 'pytest-cov', 'ruff', 'types-pyyaml'],
+      matchUpdateTypes: ['minor', 'patch'],
+      groupName: 'development tools',
+    },
+    {
+      description: 'Runtime libraries: minor and patch updates in one pull request',
+      matchManagers: ['pep621'],
+      matchPackageNames: ['platformdirs', 'pydantic', 'pyyaml', 'rich', 'typer', 'tzdata'],
+      matchUpdateTypes: ['minor', 'patch'],
+      groupName: 'runtime libraries',
+    },
+    {
+      description: 'Major versions wait longer and always get their own pull request',
+      matchUpdateTypes: ['major'],
+      minimumReleaseAge: '14 days',
+    },
+  ],
+}
