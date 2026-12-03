@@ -1,6 +1,6 @@
 """Command-line entry point.
 
-Only ``--version`` exists for now; commands are added milestone by milestone.
+Only ``--version`` exists for now; commands are added feature by feature.
 """
 
 from typing import Annotated
@@ -18,6 +18,14 @@ app = typer.Typer(
 
 
 def _print_version(value: bool) -> None:
+    """Print the version and stop when ``--version`` is given.
+
+    Args:
+        value: True when the option was given on the command line.
+
+    Raises:
+        typer.Exit: Always when ``value`` is true, to end the program.
+    """
     if value:
         typer.echo(f"logiosa {__version__}")
         raise typer.Exit

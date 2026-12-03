@@ -174,6 +174,7 @@ Structure is described as *correct* (the format). Content is described as
   `logiosa`, console scripts `logiosa` and `wl`.
 - uv for development (with `uv.lock`); installable with plain `pip install .`.
 - Typer, Rich, PyYAML with pydantic, platformdirs, tzdata.
+- Google-style docstrings on all public code in `src/`, enforced by ruff.
 - ruff (lint and format), mypy (strict on `src`, `tests` and `tools`),
   pytest with pytest-cov, pre-commit.
 - GitHub Actions on Windows until v1.0.0, then Windows, macOS and Linux.

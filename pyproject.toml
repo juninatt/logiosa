@@ -64,7 +64,16 @@ select = [
     "C4",   # flake8-comprehensions
     "PTH",  # prefer pathlib
     "RUF",  # ruff-specific
+    "D",    # pydocstyle: docstrings on public code
 ]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+# Docstrings are required in src/ only; test names describe what they test.
+"tests/**" = ["D"]
+"tools/**" = ["D"]
 
 [tool.mypy]
 python_version = "3.11"
