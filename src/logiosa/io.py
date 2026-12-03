@@ -15,6 +15,7 @@ later becomes a critical finding.
 """
 
 import gzip
+import hashlib
 import os
 import shutil
 import sys
@@ -100,6 +101,56 @@ def resolve_inputs(specs: Iterable[str]) -> list[Path]:
                 seen.add(key)
                 files.append(path)
     return files
+
+
+@dataclass(frozen=True, slots=True)
+class SkippedDuplicate:
+    """A file left out because its content is identical to an earlier file.
+
+    Attributes:
+        path: The file that was left out.
+        same_as: The earlier file with the same content, which is read.
+    """
+
+    path: Path
+    same_as: Path
+
+
+def skip_duplicates(paths: Iterable[Path]) -> tuple[list[Path], list[SkippedDuplicate]]:
+    """Leave out files whose bytes are identical to an earlier file.
+
+    The same log is often given twice, for example as a copy in another folder,
+    which would count every event twice. Only files of equal size are hashed,
+    so in the usual case no file is read here at all.
+
+    Args:
+        paths: The files to read, in order.
+
+    Returns:
+        The files to read, in their original order, and the files left out,
+        each with the earlier file it duplicates.
+    """
+    kept: list[Path] = []
+    skipped: list[SkippedDuplicate] = []
+    kept_by_size: dict[int, list[Path]] = {}
+    digests: dict[Path, str] = {}
+
+    def digest(path: Path) -> str:
+        # Each file is hashed at most once, and only when a file of the same
+        # size turns up.
+        if path not in digests:
+            digests[path] = _sha256(path)
+        return digests[path]
+
+    for path in paths:
+        same_size = kept_by_size.setdefault(path.stat().st_size, [])
+        original = next((e for e in same_size if digest(e) == digest(path)), None)
+        if original is None:
+            same_size.append(path)
+            kept.append(path)
+        else:
+            skipped.append(SkippedDuplicate(path, same_as=original))
+    return kept, skipped
 
 
 def read_log_lines(
@@ -219,6 +270,12 @@ def _is_hidden_member(name: str) -> bool:
     """Tell whether a file in a zip archive is hidden or archive metadata."""
     parts = PurePosixPath(name).parts
     return any(part.startswith(".") or part == "__MACOSX" for part in parts)
+
+
+def _sha256(path: Path) -> str:
+    """Hash a file's bytes in chunks, so large files need little memory."""
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def _expand(spec: str) -> list[Path]:

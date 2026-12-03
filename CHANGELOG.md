@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   incomplete or encrypted files inside are reported and the rest is read.
 - Log lines can be piped in on standard input; they are buffered in a private
   temporary file that is deleted afterwards.
+- Files with byte-identical content are read once; the copies are reported.
 
 ### Changed
 

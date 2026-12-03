@@ -6,13 +6,16 @@ from pathlib import Path
 
 import pytest
 
+import logiosa.io
 from logiosa.io import (
     InputError,
     InputIssue,
     LogLine,
+    SkippedDuplicate,
     buffered_stdin,
     read_log_lines,
     resolve_inputs,
+    skip_duplicates,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -320,3 +323,57 @@ def test_compressed_stdin_is_recognised(tmp_path: Path) -> None:
         items = list(read_log_lines(path, source="<stdin>"))
 
     assert items == [LogLine("first", "<stdin>/a.txt", 1)]
+
+
+# skip_duplicates
+
+
+def test_identical_files_are_read_once_and_reported(tmp_path: Path) -> None:
+    first = _write(tmp_path / "day-1.txt", b"same\n")
+    other = _write(tmp_path / "day-2.txt", b"other\n")
+    copy = _write(tmp_path / "copy" / "day-1.txt", b"same\n")
+
+    kept, skipped = skip_duplicates([first, other, copy])
+
+    assert kept == [first, other]
+    assert skipped == [SkippedDuplicate(copy, same_as=first)]
+
+
+def test_files_of_equal_size_but_different_content_are_kept(tmp_path: Path) -> None:
+    files = [_write(tmp_path / f"{n}.txt", b"%d\n" % n) for n in range(3)]
+
+    assert skip_duplicates(files) == (files, [])
+
+
+def test_hashing_is_only_needed_for_files_of_equal_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = [_write(tmp_path / f"{n}.txt", b"x" * n) for n in range(1, 4)]
+    hashed: list[Path] = []
+    original = logiosa.io._sha256
+
+    def spy(path: Path) -> str:
+        hashed.append(path)
+        return original(path)
+
+    monkeypatch.setattr(logiosa.io, "_sha256", spy)
+
+    assert skip_duplicates(files) == (files, [])
+    assert hashed == []
+
+
+def test_each_file_is_hashed_at_most_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = [_write(tmp_path / f"{n}.txt", b"%d\n" % n) for n in range(5)]
+    hashed: list[Path] = []
+    original = logiosa.io._sha256
+
+    def spy(path: Path) -> str:
+        hashed.append(path)
+        return original(path)
+
+    monkeypatch.setattr(logiosa.io, "_sha256", spy)
+    skip_duplicates(files)
+
+    assert sorted(hashed) == files
