@@ -1,0 +1,31 @@
+name: Release notes
+
+# Renovate cuts the release notes when a pull request description exceeds
+# GitHub's length limit. This check turns that into a red cross so a
+# dependency update is never merged without its full release notes.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  complete:
+    name: Release notes are complete
+    if: github.event.pull_request.user.login == 'renovate[bot]'
+    # A plain text check that does not test the package, so the fastest
+    # runner is used regardless of the supported platforms.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if Renovate truncated the release notes
+        env:
+          # Passed via the environment, never interpolated into the script.
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if printf '%s' "$BODY" | grep -qi 'PR body was truncated'; then
+            echo "::error title=Release notes truncated::The pull request description was too long and Renovate cut the release notes. Read the missing versions' notes at the source before merging."
+            exit 1
+          fi
+          echo "Release notes are complete."
