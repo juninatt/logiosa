@@ -1,0 +1,12 @@
+@2026-03-14 09:26:53.589 node=alpha-01 proc=quilld[412] lvl=NOTE thr=main src=quill.engine msg: engine started, build 3.1.0
+@2026-03-14 09:26:53.601 node=alpha-01 proc=quilld[412] lvl=TRACE thr=main src=quill.engine msg: loading wick profile 7
+@2026-03-14 09:26:54.002 node=alpha-01 proc=cronlet[90] lvl=DEBUG src=cronlet.tick msg: tick 1042
+@2026-03-14 09:26:54.118 node=alpha-01 proc=knobd[301] lvl=NOTE thr=poll src=knob.state msg: dial ready, position 3
+@2026-03-14 09:26:54.250 node=alpha-01 proc=lanternui[233] lvl=NOTE thr=render src=lantern.view msg: (I) screen shown: home
+@2026-03-14 09:26:54.733 node=alpha-01 proc=courierd[77] lvl=NOTE thr=sync-1 src=courier.uplink msg: connected to depot 2
+@2026-03-14 09:26:55.004 node=alpha-01 proc=sysmond[12] lvl=NOTE src=sysmon.power msg: supply stable
+@2026-03-14 09:26:59.002 node=alpha-01 proc=cronlet[90] lvl=DEBUG src=cronlet.tick msg: tick 1043
+@2026-03-14 09:27:01.880 node=alpha-01 proc=quilld[412] lvl=WARN thr=main src=quill.engine msg: wick temperature high: 71
+@2026-03-14 09:27:02.415 node=alpha-01 proc=courierd[77] lvl=FAIL thr=sync-1 src=courier.uplink msg: upload rejected by depot 2
+@2026-03-14 09:27:03.002 node=alpha-01 proc=quilld[412] lvl=NOTE thr=main src=quill.state msg: state changed to glowing
+@2026-03-14 09:27:04.002 node=alpha-01 proc=cronlet[90] lvl=DEBUG src=cronlet.tick msg: tick 1044
