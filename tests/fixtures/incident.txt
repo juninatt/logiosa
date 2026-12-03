@@ -1,0 +1,18 @@
+@2026-03-14 13:00:00.000 node=alpha-01 proc=quilld[412] lvl=NOTE thr=main src=quill.engine msg: engine started, build 3.1.0
+@2026-03-14 13:00:00.500 node=alpha-01 proc=knobd[301] lvl=NOTE thr=poll src=knob.state msg: dial ready, position 3
+@2026-03-14 13:00:01.000 node=alpha-01 proc=quilld[412] lvl=NOTE thr=main src=quill.state msg: state changed to glowing
+@2026-03-14 13:05:02.000 node=alpha-01 proc=sysmond[12] lvl=WARN src=sysmon.procs msg: process knobd exited
+@2026-03-14 13:06:00.000 node=alpha-01 proc=quilld[412] lvl=NOTE thr=main src=quill.state msg: state changed to glowing
+@2026-03-14 13:07:30.000 node=alpha-01 proc=sysmond[12] lvl=NOTE src=sysmon.procs msg: process knobd started
+@2026-03-14 13:07:30.400 node=alpha-01 proc=knobd[318] lvl=NOTE thr=poll src=knob.state msg: dial ready, position 3
+@2026-03-14 13:10:00.000 node=alpha-01 proc=quilld[412] lvl=WARN thr=main src=quill.state msg: state changed to dark
+@2026-03-14 13:12:00.000 node=alpha-01 proc=quilld[412] lvl=WARN thr=main src=quill.state msg: state changed to dark
+@2026-03-14 13:14:12.000 node=alpha-01 proc=quilld[412] lvl=NOTE thr=main src=quill.state msg: state changed to glowing
+@2026-03-14 13:18:40.000 node=alpha-01 proc=sysmond[12] lvl=WARN src=sysmon.power msg: wick overheat warning, 93 degrees
+@2026-03-14 13:19:59.900 node=alpha-01 proc=quilld[412] lvl=NOTE thr=main src=quill.st
+@2026-03-14 13:20:00.000 node=alpha-01 proc=quilld[455] lvl=NOTE thr=main src=quill.engine msg: engine started, build 3.1.0
+@2026-03-14 13:21:10.000 node=alpha-01 proc=quilld[471] lvl=NOTE thr=main src=quill.engine msg: engine started, build 3.1.0
+@2026-03-14 13:22:30.000 node=alpha-01 proc=quilld[488] lvl=NOTE thr=main src=quill.engine msg: engine started, build 3.0.9
+@2026-03-14 13:25:00.000 node=alpha-01 proc=courierd[77] lvl=FAIL thr=update src=courier.update msg: update failed: package checksum mismatch
+@2026-03-14 13:30:00.000 node=alpha-01 proc=glimmerd[640] lvl=NOTE src=glimmer.main msg: glimmer helper started
+@2026-03-14 13:30:05.000 node=alpha-01 proc=cronlet[90] lvl=DEBUG src=cronlet.tick msg: tick 2201

@@ -46,3 +46,6 @@ embedded_levels.txt:
   3: embedded:WARN
   4: embedded:ERROR
   6: several-levels
+
+incident.txt:
+  12: truncated

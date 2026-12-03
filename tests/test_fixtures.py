@@ -131,3 +131,37 @@ def test_continuation_rule_matches_stack_trace_log_lines(
 
     assert all(pattern.match(log_line) for log_line in log_lines[2:8])
     assert not any(pattern.match(log_line) for log_line in log_lines[:2])
+
+
+def test_incident_evidence_points_to_the_right_log_lines() -> None:
+    loaded = yaml.safe_load(
+        (FIXTURES / "incident_findings.yaml").read_text(encoding="utf-8")
+    )
+    log_lines = _log_lines("incident.txt")
+    entries = loaded["findings"] + loaded["suspicious"]
+
+    for entry in entries:
+        for evidence in entry["evidence"]:
+            log_line = log_lines[evidence["line"] - 1]
+            assert evidence["contains"] in log_line, (entry["type"], evidence)
+
+
+def test_incident_covers_every_finding_type() -> None:
+    loaded = yaml.safe_load(
+        (FIXTURES / "incident_findings.yaml").read_text(encoding="utf-8")
+    )
+
+    assert {f["type"] for f in loaded["findings"]} == {
+        "error-state",
+        "component-missing",
+        "operational-while-required-down",
+        "starts-in-window",
+        "unexpected-version",
+        "update-error",
+        "truncated",
+    }
+    assert {s["type"] for s in loaded["suspicious"]} == {
+        "error-level",
+        "unknown-process",
+        "keyword",
+    }

@@ -1,0 +1,63 @@
+# The synthetic reference incident in incident.txt and the findings the
+# detectors must report for it. Each finding points to the log lines that are
+# its evidence; "contains" is text that the log line must hold. The detector
+# thresholds assumed here: a component is missing after 60 s, and 3 starts
+# within 5 minutes are too many.
+
+findings:
+  - type: error-state
+    module: core
+    evidence:
+      - {line: 8, contains: state changed to dark}
+      - {line: 10, contains: state changed to glowing}
+    note: >-
+      One transition into the error state lasting 4 min 12 s; the repeated
+      report at line 9 is not a new transition.
+
+  - type: component-missing
+    module: peripheral
+    evidence:
+      - {line: 4, contains: process knobd exited}
+      - {line: 6, contains: process knobd started}
+    note: Missing for 148 s.
+
+  - type: operational-while-required-down
+    module: core
+    evidence:
+      - {line: 5, contains: state changed to glowing}
+    note: Core reports an operational state while peripheral is down.
+
+  - type: starts-in-window
+    module: core
+    evidence:
+      - {line: 13, contains: engine started}
+      - {line: 14, contains: engine started}
+      - {line: 15, contains: engine started}
+    note: 3 starts within 2 min 30 s.
+
+  - type: unexpected-version
+    module: core
+    evidence:
+      - {line: 15, contains: build 3.0.9}
+    note: Earlier starts report build 3.1.0.
+
+  - type: update-error
+    module: agent
+    evidence:
+      - {line: 16, contains: update failed}
+
+  - type: truncated
+    module: core
+    evidence:
+      - {line: 12, contains: src=quill.st}
+
+suspicious:
+  - type: error-level
+    evidence:
+      - {line: 16, contains: lvl=FAIL}
+  - type: unknown-process
+    evidence:
+      - {line: 17, contains: proc=glimmerd}
+  - type: keyword
+    evidence:
+      - {line: 11, contains: overheat}
