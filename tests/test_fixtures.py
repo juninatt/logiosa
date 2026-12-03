@@ -165,3 +165,11 @@ def test_incident_covers_every_finding_type() -> None:
         "unknown-process",
         "keyword",
     }
+
+
+def test_every_fixture_file_is_described_in_the_readme() -> None:
+    readme = (FIXTURES / "README.md").read_text(encoding="utf-8")
+    names = [p.name for p in FIXTURES.iterdir() if p.suffix in {".txt", ".yaml"}]
+
+    for name in names:
+        assert f"`{name}`" in readme, f"{name} is missing from the fixtures README"
