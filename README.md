@@ -1,11 +1,10 @@
-# logiosa
+# Logiosa
+
+> It's Log-i-**O**-sa, not Log-i-o-**SA**.
 
 A command-line tool that lifts the important lines out of noisy, structured
 logs. It filters away the noise and detects known fault patterns, attributing
 each finding to the component that caused it.
-
-The name is a pun on a well-known levitation charm: it lifts the important
-lines above the noise.
 
 > **Status:** early development. Only `wl --version` works so far. The
 > planned behaviour is described in [CLAUDE.md](CLAUDE.md) and the design
