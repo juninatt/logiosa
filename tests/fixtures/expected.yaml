@@ -1,0 +1,26 @@
+# Expected classification of the log lines in the fixtures that are not plain
+# valid log lines, by file and line number. Any log line not listed here is a
+# valid log line in the example format.
+#
+# Kinds:
+#   truncated               ends before the message field is reached
+#   merged                  a new timestamp starts inside the log line
+#   corrupt                 garbage or NUL-only content
+#   format-error:<field>    deviates from the format at <field> or at the
+#                           literal text just before it
+
+damaged.txt:
+  2: truncated
+  4: truncated
+  5: merged
+  7: corrupt
+
+corrupt_nul.txt:
+  2: corrupt
+
+format_errors.txt:
+  2: format-error:level
+  3: format-error:timestamp
+  4: format-error:host
+  5: format-error:pid
+  6: format-error:timestamp

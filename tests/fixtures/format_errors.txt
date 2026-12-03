@@ -1,0 +1,7 @@
+@2026-03-14 11:00:01.100 node=alpha-01 proc=quilld[412] lvl=NOTE thr=main src=quill.engine msg: engine idle
+@2026-03-14 11:00:02.200 node=alpha-01 proc=quilld[412] lvl=INFO thr=main src=quill.engine msg: engine idle
+@14/03/2026 11:00:03.300 node=alpha-01 proc=knobd[301] lvl=NOTE thr=poll src=knob.state msg: dial ready
+@2026-03-14 11:00:04.400 node:alpha-01 proc=courierd[77] lvl=NOTE thr=sync-1 src=courier.uplink msg: connected
+@2026-03-14 11:00:05.500 node=alpha-01 proc=sysmond[x12] lvl=NOTE src=sysmon.power msg: supply stable
+Mar 14 11:00:06 alpha-01 cronlet[90]: tick 1300
+@2026-03-14 11:00:07.700 node=alpha-01 proc=cronlet[90] lvl=DEBUG src=cronlet.tick msg: tick 1301
