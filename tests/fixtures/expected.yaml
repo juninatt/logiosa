@@ -6,6 +6,10 @@
 #   truncated               ends before the message field is reached
 #   merged                  a new timestamp starts inside the log line
 #   corrupt                 garbage or NUL-only content
+#   continuation            belongs to the event that starts above it
+#   embedded:<level>        valid; the message holds the effective level
+#   several-levels          valid, but a level value also appears in the
+#                           message without an embedded-level rule
 #   format-error:<field>    deviates from the format at <field> or at the
 #                           literal text just before it
 
@@ -24,3 +28,21 @@ format_errors.txt:
   4: format-error:host
   5: format-error:pid
   6: format-error:timestamp
+
+multiline.txt:
+  3: continuation
+  4: continuation
+  5: continuation
+  6: continuation
+  7: continuation
+  8: continuation
+  10: continuation
+  11: continuation
+  12: continuation
+
+embedded_levels.txt:
+  1: embedded:DEBUG
+  2: embedded:INFO
+  3: embedded:WARN
+  4: embedded:ERROR
+  6: several-levels

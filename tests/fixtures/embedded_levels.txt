@@ -1,0 +1,6 @@
+@2026-03-14 12:20:00.010 node=alpha-01 proc=lanternui[233] lvl=NOTE thr=render src=lantern.view msg: (D) layout pass 3 took 4 ms
+@2026-03-14 12:20:00.250 node=alpha-01 proc=lanternui[233] lvl=NOTE thr=render src=lantern.view msg: (I) screen shown: settings
+@2026-03-14 12:20:01.700 node=alpha-01 proc=lanternui[233] lvl=NOTE thr=render src=lantern.view msg: (W) frame budget exceeded by 12 ms
+@2026-03-14 12:20:02.940 node=alpha-01 proc=lanternui[233] lvl=NOTE thr=render src=lantern.view msg: (E) font atlas missing, using fallback
+@2026-03-14 12:20:03.100 node=alpha-01 proc=lanternui[233] lvl=NOTE thr=input src=lantern.input msg: knob turned twice
+@2026-03-14 12:20:04.480 node=alpha-01 proc=courierd[77] lvl=NOTE thr=sync-1 src=courier.uplink msg: depot answered FAIL, retrying in 5 s

@@ -57,7 +57,9 @@ VALID_LOG_LINE = re.compile(
     r" msg: .*"
 )
 TIMESTAMP_INSIDE = re.compile(r".+@\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} node=")
-KINDS = {"truncated", "merged", "corrupt"}
+KINDS = {"truncated", "merged", "corrupt", "continuation", "several-levels"}
+VALID_KINDS = {"valid", "several-levels"}
+STANDARD_LEVELS = {"DEBUG", "INFO", "WARN", "ERROR"}
 
 
 @pytest.fixture(scope="module")
@@ -70,7 +72,11 @@ def expected() -> dict[str, dict[int, str]]:
 def test_expected_kinds_are_known(expected: dict[str, dict[int, str]]) -> None:
     for entries in expected.values():
         for kind in entries.values():
-            assert kind in KINDS or kind.startswith("format-error:"), kind
+            prefix, _, value = kind.partition(":")
+            if prefix == "embedded":
+                assert value in STANDARD_LEVELS, kind
+            else:
+                assert kind in KINDS or prefix == "format-error", kind
 
 
 @pytest.mark.parametrize("name", sorted(p.name for p in FIXTURES.glob("*.txt")))
@@ -88,9 +94,40 @@ def test_log_lines_match_their_expected_kind(
     for number, log_line in enumerate(log_lines, start=1):
         kind = entries.get(number, "valid")
         where = f"{name}:{number} ({kind})"
-        if kind == "valid":
+        if kind in VALID_KINDS or kind.startswith("embedded:"):
             assert VALID_LOG_LINE.fullmatch(log_line), where
         elif kind == "merged":
             assert TIMESTAMP_INSIDE.match(log_line), where
         else:
             assert not VALID_LOG_LINE.fullmatch(log_line), where
+
+
+def test_embedded_level_rule_matches_exactly_the_marked_log_lines(
+    config: dict[str, Any], expected: dict[str, dict[int, str]]
+) -> None:
+    rule = config["format"]["embedded_levels"][0]
+    pattern = re.compile(rule["pattern"])
+    entries = expected["embedded_levels.txt"]
+
+    for number, log_line in enumerate(_log_lines("embedded_levels.txt"), start=1):
+        message = log_line.split(" msg: ", 1)[1]
+        match = (
+            pattern.match(message) if f"proc={rule['process']}[" in log_line else None
+        )
+        kind = entries.get(number, "valid")
+        if kind.startswith("embedded:"):
+            assert match, number
+            assert rule["values"][match.group("level")] == kind.split(":")[1]
+        else:
+            assert match is None, number
+
+
+def test_continuation_rule_matches_stack_trace_log_lines(
+    config: dict[str, Any],
+) -> None:
+    rule = next(r for r in config["format"]["multiline"] if "continuation" in r)
+    pattern = re.compile(rule["continuation"])
+    log_lines = _log_lines("multiline.txt")
+
+    assert all(pattern.match(log_line) for log_line in log_lines[2:8])
+    assert not any(pattern.match(log_line) for log_line in log_lines[:2])
