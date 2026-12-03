@@ -67,6 +67,13 @@ docstrings, all Markdown files, commit messages, CLI help and output.
 - **Embedded levels**: some sources log everything at one level and embed the
   real level in the message. Config rules extract it as `effective_level`, and
   level filtering uses `effective_level`.
+- **Lines with more than one log level** are classified during validation:
+  - covered by an embedded-level rule: expected, the embedded level becomes
+    `effective_level`;
+  - a new timestamp starts mid-line: a merged line, reported as a finding;
+  - anything else (e.g. `INFO` in the level field and `ERROR` in free text):
+    listed in `summary` as "lines with more than one log level", with a count
+    and examples, so the user can add an embedded-level rule if needed.
 - The header always shows the recorded level, i.e. the lowest level present
   ("Recorded: INFO and above"). `-r <level>` states an expectation and the tool
   warns if the log does not match it.
@@ -215,7 +222,7 @@ Conventions:
 | 0 | Skeleton, tooling, leak guard, CI, docs | CI passes on a trivial test |
 | 1 | Example config and synthetic fixtures | A fixture exists for every case in §4 and §6 |
 | 2 | `io` (incl. gzip and zip), `model`, field-based format spec and parser, embedded levels | All example-format fixture lines parse correctly, also from a zip |
-| 3 | Strict validation report, damaged-line detection | A deviating fixture produces the grouped report and exit 3 |
+| 3 | Strict validation report, damaged-line detection, detection of lines with several log levels | A deviating fixture produces the grouped report and exit 3; lines with several log levels are classified as in §4 |
 | 4 | Multi-line grouping from config rules | Each multi-line fixture becomes one event |
 | 5 | Module attribution from config | Every fixture event gets the expected module |
 | 6 | Time handling (incl. local time and DST tests), filters, default `filter` command, profiles, `noise` profile, suspicious section | `wl -p noise` removes the bulk noise |
