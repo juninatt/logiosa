@@ -94,9 +94,10 @@ Structure is described as *correct* (the format). Content is described as
 
 ### MVP
 
-1. **Input**: files, directories, globs and stdin; gzip handled transparently;
-   byte-identical files skipped via a hash; reading is streamed. At most 24
-   hours of logs per run; the tool warns if the input spans more.
+1. **Input**: files, directories, globs, zip archives and stdin; gzip handled
+   transparently; byte-identical files skipped via a hash; reading is
+   streamed. At most 24 hours of logs per run; the tool warns if the input
+   spans more.
 2. **Event** fields: `timestamp` (tz-aware UTC), `host`, `process`, `pid`,
    `level`, `effective_level`, `thread`, `logger`, `message`, `module`,
    `raw_lines`, `source_file`, `line_no`.
@@ -126,9 +127,13 @@ Structure is described as *correct* (the format). Content is described as
    `(×3981, 00:00:07–23:59:51)`.
 8. **Output**: colours throughout (dim timestamps, level colours, one fixed
    colour per module, highlighted grep matches, severity colours; configurable
-   under `colors:`). `-o file.html` saves with colours, `-o file.txt` saves
-   plain text (`--color always` keeps ANSI codes). `--plain`, `--json`,
-   `--jsonl`, `--csv`. `NO_COLOR` is respected.
+   under `colors:`). `-o file.txt` saves plain text (`--color always` keeps
+   ANSI codes). `--plain`, `--json`, `--jsonl`, `--csv`. `NO_COLOR` is
+   respected.
+   `-o file.html` writes an **interactive, self-contained HTML report**:
+   findings first, the suspicious section, coloured lines, expandable
+   repetitions and clickable filters. Everything is inlined; the page makes no
+   network requests. Reports contain log content and are never committed.
 9. **`summary`**: counts per module, process and level; top normalized
    messages; time span; starts and versions per start; validation statistics;
    share of lines removed by each profile.
@@ -136,6 +141,14 @@ Structure is described as *correct* (the format). Content is described as
     module, time range and evidence events. Thresholds come from config.
 11. **Spell aliases** (optional, at most about five, plain aliases listed next
     to their standard command in `--help` and in one README table).
+
+### After v0.1.0
+
+- **`wl ui`**: a local web page for drag and drop of log, gzip and zip files.
+  It starts a standard-library server bound to `127.0.0.1`, opens the browser,
+  analyses the files with the same engine and shows the same page as the HTML
+  report, including the format-validation report. Nothing leaves the machine:
+  no uploads, no external scripts or fonts, no network calls.
 
 ### After v1.0.0
 
@@ -145,7 +158,7 @@ Structure is described as *correct* (the format). Content is described as
   no heavy ML dependencies, no network calls, baseline files contain no raw
   log text, and every flag explains why.
 - Later: state timeline with durations, metrics export, comparison across
-  devices or days, a TUI or web view.
+  devices or days, a TUI.
 
 ## 7. Tech stack and layout
 
@@ -201,16 +214,17 @@ Conventions:
 |---|---|---|
 | 0 | Skeleton, tooling, leak guard, CI, docs | CI passes on a trivial test |
 | 1 | Example config and synthetic fixtures | A fixture exists for every case in §4 and §6 |
-| 2 | `io`, `model`, field-based format spec and parser, embedded levels | All example-format fixture lines parse correctly |
+| 2 | `io` (incl. gzip and zip), `model`, field-based format spec and parser, embedded levels | All example-format fixture lines parse correctly, also from a zip |
 | 3 | Strict validation report, damaged-line detection | A deviating fixture produces the grouped report and exit 3 |
 | 4 | Multi-line grouping from config rules | Each multi-line fixture becomes one event |
 | 5 | Module attribution from config | Every fixture event gets the expected module |
 | 6 | Time handling (incl. local time and DST tests), filters, default `filter` command, profiles, `noise` profile, suspicious section | `wl -p noise` removes the bulk noise |
 | 7 | Normalization and collapsing | Repetitions show counts and time ranges |
-| 8 | Colours, output formats and `summary` | The summary matches §6 |
+| 8 | Colours, output formats incl. interactive HTML report, and `summary` | The summary matches §6; the HTML report works offline |
 | 9 | Detectors and `findings` | The synthetic reference incident produces every finding type |
 | 10 | Documentation, examples, `v0.1.0` | README complete, CHANGELOG updated, tag after approval |
-| 11 | Spell aliases and hardening from real use | Aliases appear in `--help` and are tested |
-| 12 | `v1.0.0`: stable CLI and config; CI on three platforms | All three platforms pass; tag after approval |
-| 13 | Configurable time zone | Any IANA zone works; DST tests pass for two zones |
-| 14+ | Self-learning baseline | `wl learn` and `--novel` work on the fixtures |
+| 11 | `wl ui`: local drag-and-drop web page | Dropped log, gzip and zip files show the same report as the CLI |
+| 12 | Spell aliases and hardening from real use | Aliases appear in `--help` and are tested |
+| 13 | `v1.0.0`: stable CLI and config; CI on three platforms | All three platforms pass; tag after approval |
+| 14 | Configurable time zone | Any IANA zone works; DST tests pass for two zones |
+| 15+ | Self-learning baseline | `wl learn` and `--novel` work on the fixtures |

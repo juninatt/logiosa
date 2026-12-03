@@ -114,3 +114,25 @@ at v1.0.0. Code is written cross-platform from the start.
 
 **Decision:** uv for development, hatchling as build backend (plain
 `pip install .` works), Typer, Rich, PyYAML with pydantic, platformdirs.
+
+## D-013 Local browser interface on top of the CLI engine (2026-12-03)
+
+**Decision:** Besides the terminal, results can be viewed in a browser in two
+steps, both rendered by the same Python engine and one shared page template:
+
+1. An interactive, self-contained HTML report (`-o report.html`) with findings,
+   the suspicious section, coloured lines, expandable repetitions and
+   clickable filters (v0.1.0).
+2. `wl ui`: a local web page with drag and drop for log, gzip and zip files
+   (after v0.1.0).
+
+Zip archives are also accepted as input on the command line.
+
+**Why:** Browsing findings and expanding repetitions is easier in a browser,
+and dropping files is quicker than typing paths. Analysing in Python keeps a
+single implementation of the logic; a JavaScript reimplementation would drift.
+
+**Consequences:** The server binds to `127.0.0.1` only, uses the standard
+library, and nothing leaves the machine: no uploads, no external scripts,
+fonts or network calls. Reports contain log content, so they are treated like
+real logs and are never committed.
