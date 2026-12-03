@@ -1,0 +1,82 @@
+# Built-in example config for logiosa.
+#
+# Everything here is invented: the log format, the module names, the process
+# names and the logger names. It exists so the tool works out of the box on
+# the synthetic fixtures and shows how to describe your own logs. Put the
+# config for your real logs in your user config directory; it is layered on
+# top of this file.
+
+format:
+  # Zone of the timestamps written in the log files.
+  timezone: UTC
+
+  # The fields of one log line, checked in order. Literals are the fixed text
+  # between fields. "timestamp" and "message" are required, and "message" is
+  # always last and takes the rest of the log line.
+  fields:
+    - literal: '@'
+    - name: timestamp
+      pattern: 'YYYY-MM-DD HH:MM:SS.fff'
+    - literal: ' node='
+    - name: host
+      pattern: '[a-z]+-[0-9]{2}'
+    - literal: ' proc='
+    - name: process
+      pattern: '[a-z]+'
+    - literal: '['
+    - name: pid
+      pattern: '[0-9]+'
+    - literal: '] lvl='
+    - name: level
+      values: [TRACE, DEBUG, NOTE, WARN, FAIL]
+    - optional: # the thread field may be missing
+        - literal: ' thr='
+        - name: thread
+          pattern: '[a-z0-9-]+'
+    - literal: ' src='
+    - name: logger
+      pattern: '[a-z]+(\.[a-z]+)*'
+    - literal: ' msg: '
+    - name: message
+
+  # Level values in the log files mapped to the standard levels
+  # DEBUG, INFO, WARN and ERROR.
+  levels:
+    TRACE: DEBUG
+    DEBUG: DEBUG
+    NOTE: INFO
+    WARN: WARN
+    FAIL: ERROR
+
+  # Sources that log everything at one level and write the real level into
+  # the message. The extracted level becomes the effective level.
+  embedded_levels:
+    - process: lanternui
+      pattern: '^\((?P<level>[DIWE])\) '
+      values: {D: DEBUG, I: INFO, W: WARN, E: ERROR}
+
+  # Events that span several log lines.
+  multiline:
+    - name: stack-trace
+      # Log lines that continue the event before them.
+      continuation: '^(\s+at |\s+\.\.\. \d+ more|Caused by: |[\w.$]+(Exception|Error)\b)'
+    - name: snapshot
+      # Log lines from start to end belong to one event.
+      start: '>>> snapshot begin'
+      end: '<<< snapshot end'
+
+# The components of the system and the processes that belong to each one.
+modules:
+  core:
+    processes: [quilld]
+  peripheral:
+    processes: [knobd]
+  frontend:
+    processes: [lanternui]
+  agent:
+    processes: [courierd]
+  system:
+    processes: [sysmond]
+  infra:
+    processes: [cronlet]
+    noise: true
