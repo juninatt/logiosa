@@ -61,6 +61,10 @@ docstrings, all Markdown files, commit messages, CLI help and output.
     fragment and a normal line;
   - garbage or NUL-only lines are *corrupt lines*.
   Any other deviation is a format error.
+- **Incomplete input is a critical finding**: a file that cannot be read to the
+  end (e.g. a damaged or cut-off gzip file) does not stop the run. Every
+  readable log line is analysed, and a critical finding is shown at the top of
+  every output; filters and profiles never hide it.
 - Unknown level values are format errors. Unknown process names only give a
   warning; their events go to module `unknown`.
 - **Multi-line events** (for example Java stack traces or blocks with start and
@@ -96,7 +100,7 @@ Structure is described as *correct* (the format). Content is described as
 
 | Level | Source | Examples |
 |---|---|---|
-| Finding, built in | No config needed | Truncated, split or corrupt lines |
+| Finding, built in | No config needed | Truncated, split or corrupt lines; incomplete input (critical) |
 | Finding, configured | Patterns and rules in config | Transition into an error state (with start, end and duration; transitions only), N starts within a window, a component missing for longer than T seconds, an operational state reported while a required component is down, update errors or unexpected per-start versions |
 | Suspicious | Built in and config | ERROR-level events, unknown processes, keywords marked suspicious |
 

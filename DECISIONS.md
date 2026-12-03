@@ -136,3 +136,16 @@ single implementation of the logic; a JavaScript reimplementation would drift.
 library, and nothing leaves the machine: no uploads, no external scripts,
 fonts or network calls. Reports contain log content, so they are treated like
 real logs and are never committed.
+
+## D-014 Incomplete input is a critical finding, not a stop (2026-12-03)
+
+**Decision:** When a file cannot be read to the end, for example a gzip file
+that is damaged or was copied while it was still being written, every log line
+that can be read is still analysed. The missing part is reported as a
+*critical* finding. Critical findings are shown at the top of every output
+(terminal, saved files and the HTML report) and are never hidden by filters,
+profiles or `--no-suspicious`.
+
+**Why:** An incomplete log may be all there is to investigate, so the analysis
+must not stop. Results from incomplete input can mislead, so the reader must
+see at once that part of the input is missing.

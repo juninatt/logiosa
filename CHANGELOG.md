@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so the tool can be tried and tested without real logs.
 - Streamed reading of log files, directories and glob patterns, tolerant of
   Windows line endings and invalid UTF-8.
+- Gzip-compressed log files are read directly, recognised by their content.
+  A damaged or incomplete gzip file is read as far as possible and reported.
 
 ### Changed
 
