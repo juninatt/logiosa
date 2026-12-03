@@ -1,4 +1,4 @@
-# logiosa – project guide
+# Logiosa – project guide
 
 The name is a pun on a well-known levitation charm: the tool lifts the
 important log lines above the noise. The command is `logiosa`, with the short
