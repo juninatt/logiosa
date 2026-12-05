@@ -58,8 +58,8 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   identified and extracted. A log line without a log level is always an
   error.
 - **Log level filtering:** a setting of its own, independent of the keyword
-  lists: no filtering, one log level, a combination, or every log level
-  except some. A log line whose log level the filter selects is shown
+  lists: no filtering, or one or more log levels chosen from the allowed
+  log level values. A log line whose log level the filter selects is shown
   whatever the keyword lists match.
 - **Keyword lists**, matched anywhere on the log line except the
   effective_level, regardless of letter case:
