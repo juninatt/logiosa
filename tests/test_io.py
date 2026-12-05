@@ -1,5 +1,4 @@
 import gzip
-import io
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -8,11 +7,10 @@ import pytest
 
 import logiosa.io
 from logiosa.io import (
+    IncompleteInput,
     InputError,
-    InputIssue,
     LogLine,
     SkippedDuplicate,
-    buffered_stdin,
     read_log_lines,
     resolve_inputs,
     skip_duplicates,
@@ -154,14 +152,14 @@ def test_incomplete_gzip_keeps_what_can_be_read_and_reports_it(
     data = gzip.compress(b"".join(b"log line %d\n" % n for n in range(5000)))
     log_file = _write(tmp_path / "a.gz", data[: len(data) // 2])
 
-    *log_lines, issue = read_log_lines(log_file)
+    *log_lines, incomplete = read_log_lines(log_file)
 
     assert log_lines, "the readable part is still read"
     assert all(isinstance(item, LogLine) for item in log_lines)
-    assert isinstance(issue, InputIssue)
-    assert issue.source == str(log_file)
-    assert issue.line_no == len(log_lines)
-    assert "damaged or incomplete" in issue.reason
+    assert isinstance(incomplete, IncompleteInput)
+    assert incomplete.source == str(log_file)
+    assert incomplete.line_no == len(log_lines)
+    assert "damaged or incomplete" in incomplete.reason
 
 
 def test_damaged_gzip_content_is_reported(tmp_path: Path) -> None:
@@ -169,7 +167,7 @@ def test_damaged_gzip_content_is_reported(tmp_path: Path) -> None:
     data[20:40] = b"\xff" * 20
     log_file = _write(tmp_path / "a.gz", bytes(data))
 
-    assert isinstance(list(read_log_lines(log_file))[-1], InputIssue)
+    assert isinstance(list(read_log_lines(log_file))[-1], IncompleteInput)
 
 
 def test_reads_a_gzipped_fixture(tmp_path: Path) -> None:
@@ -238,7 +236,7 @@ def test_damaged_zip_archive_is_reported(tmp_path: Path) -> None:
     archive = _write(tmp_path / "cut.zip", data[: len(data) // 2])
 
     assert list(read_log_lines(archive)) == [
-        InputIssue(
+        IncompleteInput(
             str(archive),
             0,
             "the zip archive is damaged or incomplete and could not be opened",
@@ -257,13 +255,13 @@ def test_damaged_file_in_zip_is_reported_and_the_next_file_is_read(
     data[data.find(b"first")] = ord("F")  # breaks the checksum of a.txt
     archive.write_bytes(bytes(data))
 
-    *log_lines, issue, last = read_log_lines(archive)
+    *log_lines, incomplete, last = read_log_lines(archive)
 
     # The checksum is checked when the last block is read, so the log lines
     # before that block are still read.
     assert log_lines, "the readable part is still read"
-    assert isinstance(issue, InputIssue)
-    assert issue.source == f"{archive}/a.txt"
+    assert isinstance(incomplete, IncompleteInput)
+    assert incomplete.source == f"{archive}/a.txt"
     assert last == LogLine("second", f"{archive}/b.txt", 1)
 
 
@@ -273,7 +271,7 @@ def test_encrypted_file_in_zip_is_reported(tmp_path: Path) -> None:
 
     items = list(read_log_lines(archive))
 
-    assert items[0] == InputIssue(
+    assert items[0] == IncompleteInput(
         f"{archive}/a.txt", 0, "the file is encrypted and could not be read"
     )
     assert items[1] == LogLine("second", f"{archive}/b.txt", 1)
@@ -291,38 +289,15 @@ def test_reads_every_fixture_from_a_zip(tmp_path: Path) -> None:
     assert from_zip == from_files
 
 
-# stdin
+# display name
 
 
-def test_stdin_is_buffered_and_can_be_read_twice() -> None:
-    with buffered_stdin(io.BytesIO(b"first\nsecond\n")) as path:
-        first_pass = list(read_log_lines(path, source="<stdin>"))
-        second_pass = list(read_log_lines(path, source="<stdin>"))
+def test_given_source_name_is_shown_instead_of_the_path(tmp_path: Path) -> None:
+    archive = _zip(tmp_path / "tmp1234.zip", {"a.txt": b"first\n"})
 
-    assert (
-        first_pass
-        == second_pass
-        == [
-            LogLine("first", "<stdin>", 1),
-            LogLine("second", "<stdin>", 2),
-        ]
-    )
+    items = list(read_log_lines(archive, source="uploaded.zip"))
 
-
-def test_buffered_stdin_is_deleted_afterwards_also_on_error() -> None:
-    with pytest.raises(RuntimeError), buffered_stdin(io.BytesIO(b"x\n")) as path:
-        assert path.exists()
-        raise RuntimeError
-    assert not path.exists()
-
-
-def test_compressed_stdin_is_recognised(tmp_path: Path) -> None:
-    archive = _zip(tmp_path / "logs.zip", {"a.txt": b"first\n"})
-
-    with buffered_stdin(io.BytesIO(archive.read_bytes())) as path:
-        items = list(read_log_lines(path, source="<stdin>"))
-
-    assert items == [LogLine("first", "<stdin>/a.txt", 1)]
+    assert items == [LogLine("first", "uploaded.zip/a.txt", 1)]
 
 
 # skip_duplicates
