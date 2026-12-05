@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 from typer.testing import CliRunner
 
 import logiosa
@@ -23,3 +26,16 @@ def test_short_version_option() -> None:
 
     assert result.exit_code == 0
     assert logiosa.__version__ in result.stdout
+
+
+def test_runs_as_a_python_module() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "logiosa", "--version"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == f"logiosa {logiosa.__version__}"

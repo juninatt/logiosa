@@ -1,14 +1,11 @@
 """Tests for tools/requirements.py and the requirement files it checks."""
 
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
 import requirements as tool
 
-SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "requirements.py"
 VALID = """\
 group: Example
 prefix: EX
@@ -23,16 +20,10 @@ requirements:
 """
 
 
-def test_requirement_files_are_valid_and_readme_is_current() -> None:
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--check"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=False,
-    )
-
-    assert result.returncode == 0, result.stderr
+def test_requirement_files_are_valid_and_readme_is_current(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert tool.main(["--check"]) == 0, capsys.readouterr().err
 
 
 def test_valid_file_loads_and_renders(tmp_path: Path) -> None:

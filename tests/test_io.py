@@ -46,7 +46,7 @@ def test_directory_gives_its_files_sorted_without_hidden_files(tmp_path: Path) -
     assert resolve_inputs([str(tmp_path)]) == [tmp_path / "a.txt", tmp_path / "b.txt"]
 
 
-def test_absolute_glob_gives_matching_files_sorted(tmp_path: Path) -> None:
+def test_absolute_wildcard_pattern_gives_matching_files_sorted(tmp_path: Path) -> None:
     _write(tmp_path / "day-2.txt", b"")
     _write(tmp_path / "day-1.txt", b"")
     _write(tmp_path / "other.txt", b"")
@@ -56,7 +56,9 @@ def test_absolute_glob_gives_matching_files_sorted(tmp_path: Path) -> None:
     assert result == [tmp_path / "day-1.txt", tmp_path / "day-2.txt"]
 
 
-def test_relative_glob(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_relative_wildcard_pattern(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     _write(tmp_path / "logs" / "a.txt", b"")
     monkeypatch.chdir(tmp_path)
 
