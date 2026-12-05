@@ -32,5 +32,6 @@ private/
 tests/local/
 .leakguard.local
 CLAUDE.local.md
-docs/terminology.md
+# Requirements and terminology are local working documents.
+docs/
 .claude/settings.local.json

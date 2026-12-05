@@ -5,8 +5,7 @@
 A command-line tool that lifts the important lines out of noisy logs.
 
 > **Status:** early development. Only `wl --version` works so far. The
-> requirements are in [docs/requirements](docs/requirements/README.md) and
-> the design decisions in [DECISIONS.md](DECISIONS.md).
+> design decisions are in [DECISIONS.md](DECISIONS.md).
 
 ## Planned first
 
