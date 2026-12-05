@@ -1,0 +1,104 @@
+group: Keyword lists
+prefix: KEY
+description: >-
+  Three lists of keywords in the config that decide which log lines are
+  shown: critical finding, finding and ignore.
+
+context:
+  - id: KEY-CTX-001
+    text: >-
+      Keyword lists and log levels are the first thing the tool does. Log
+      format fields and findings from rules come later.
+    source:
+      date: 2026-12-04
+      quote: >-
+        First it is enough to be able to have a list of keywords/strings that
+        are matched against the log, plus that log levels are identified and
+        can be filtered on. / [Detecting known fault patterns] can definitely
+        be moved forward. Low priority right now.
+
+requirements:
+  - id: KEY-001
+    status: proposed
+    statement: >-
+      The config shall hold three keyword lists: critical finding, finding
+      and ignore.
+    source:
+      date: 2026-12-04
+      quote: >-
+        I am thinking 3 lists of keywords. Critical finding = always shown,
+        finding = shown as long as the same key/word is not in the "ignore"
+        list, and ignore = ignore even if it is picked up by findings.
+        critical-finding is however, as I said, ALWAYS shown.
+
+  - id: KEY-002
+    status: proposed
+    statement: >-
+      A log line that matches the critical finding list shall always be
+      shown, also when the ignore list matches it, whatever the config,
+      filters or flags.
+    source:
+      date: 2026-12-04
+      quote: >-
+        Critical finding = always shown. / critical-finding is however, as I
+        said, ALWAYS shown.
+
+  - id: KEY-003
+    status: proposed
+    statement: >-
+      A log line that matches the finding list shall be shown unless the
+      ignore list also matches it.
+    source:
+      date: 2026-12-04
+      quote: >-
+        finding = shown as long as the same key/word is not in the "ignore"
+        list.
+
+  - id: KEY-004
+    status: proposed
+    statement: >-
+      A log line that matches the ignore list shall be hidden, also when the
+      finding list matches it, unless the critical finding list matches it.
+    source:
+      date: 2026-12-04
+      quote: >-
+        ignore = ignore even if it is picked up by findings. critical-finding
+        is however, as I said, ALWAYS shown.
+
+  - id: KEY-005
+    status: proposed
+    statement: >-
+      A keyword shall match anywhere on the log line except in the
+      effective_level, regardless of letter case.
+    source:
+      date: 2026-12-04
+      quote: >-
+        The matching shall be anywhere on the log line (except
+        effective_loglevel) and regardless of upper or lower case.
+
+  - id: KEY-006
+    status: proposed
+    statement: >-
+      A log line whose effective_level is ERROR shall be a critical finding
+      only when the critical finding list matches it.
+    source:
+      date: 2026-12-04
+      quote: >-
+        [Shall ERROR log lines count as critical finding automatically?] Only
+        if something in the critical list matches.
+
+  - id: KEY-007
+    status: proposed
+    statement: >-
+      Critical findings shall have two parts: the critical finding list, and
+      built-in critical findings that need no keyword, namely every log line
+      without a log level and incomplete input. Both parts are always shown.
+      The term "always-show group" is no longer used.
+    source:
+      date: 2026-12-05
+      quote: >-
+        What would the difference be between always-show and critical
+        findings? I think it is the same and shall just be named the
+        critical findings list/group (I think). / [On the proposal of two
+        parts, the critical finding list and built-in critical findings:]
+        Yes, rename.

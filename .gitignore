@@ -33,4 +33,5 @@ private/
 tests/local/
 .leakguard.local
 CLAUDE.local.md
+docs/terminology.md
 .claude/settings.local.json

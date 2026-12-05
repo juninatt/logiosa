@@ -77,10 +77,13 @@ convention = "google"
 python_version = "3.11"
 strict = true
 files = ["src", "tests", "tools"]
+mypy_path = "tools"
 warn_unreachable = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# tools/ holds scripts, not a package; this lets tests import them by name.
+pythonpath = ["tools"]
 addopts = ["-ra", "--strict-markers", "--strict-config"]
 
 [tool.coverage.run]

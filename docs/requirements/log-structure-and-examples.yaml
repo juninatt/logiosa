@@ -1,0 +1,82 @@
+group: Log structure and example configs
+prefix: STR
+description: >-
+  The description of the log structure that every config follows, and the
+  example configs that fill it in and serve as test data.
+
+context:
+  - id: STR-CTX-001
+    text: >-
+      The system that writes the log files consists of five components.
+      Their real names are kept out of this public repository.
+    source:
+      date: 2026-12-03
+      quote: >-
+        There are 5 parts/sources in the logs that shall be referred to as
+        components.
+
+requirements:
+  - id: STR-001
+    status: proposed
+    statement: >-
+      There shall be a config structure that describes log formats.
+    source:
+      date: 2026-12-03
+      quote: >-
+        I shall have a config structure that describes formats.
+
+  - id: STR-002
+    status: proposed
+    statement: >-
+      The log structure shall be defined in one place, log_structure.yaml:
+      the fields of a log line in order, which fields are optional, and an
+      explanation of each field. log_structure.yaml is not a requirement
+      document. Analysis, tests and test data shall all take the log
+      structure from this file, so that a change in the log format of the
+      analysed log files needs a change in one place only. An invented
+      example of a log structure is
+      `[timestamp][operator][zone_id][component]optional[sub_component][effective_level][message]`.
+      The field that holds the log line's own log level is named
+      effective_level.
+    source:
+      date: 2026-12-04
+      quote: >-
+        I now mean that I should have a log_structure.yml (not a
+        requirement) that shows which format it shall be,
+        [timestamp][operator][zone_id][component]optional[sub_component][level][message]
+        for example or similar. Analysis, tests and test data shall be based
+        on this format, and if the logs being analysed change format, it is
+        enough to change one place in the code. / It is invented. .yaml is
+        okay. / [2026-12-04, on whether the level field is named
+        effective_level or level:] effective_level. [Earlier, 2026-12-03: the log structure shall be its own
+        document; format chosen: YAML; term chosen: field.]
+
+  - id: STR-003
+    status: proposed
+    statement: >-
+      There shall be several example configs, named after invented
+      companies. They shall all follow the same log structure,
+      log_structure.yaml, and each shall be usable as test data that shows
+      the tool works for any log that follows it.
+    source:
+      date: 2026-12-03
+      quote: >-
+        Then I want several example configs, named e.g. IKEA-config and
+        others, that look different, and all can be used as test data to
+        confirm that the tool works for different logs as long as they follow
+        the format. / [2026-12-04:] They shall all follow the same log
+        structure.
+
+  - id: STR-004
+    status: proposed
+    statement: >-
+      The example configs shall fill in the fields of the log structure with
+      different values, so that test data can be generated and tested as the
+      log structure changes over time.
+    source:
+      date: 2026-12-03
+      quote: >-
+        and then separate config_example that can fill in the fields with
+        different values, maybe in a way so that some test_data can be
+        generated and tested based on how the structure changes over time,
+        because that will happen.
