@@ -26,7 +26,6 @@ Thumbs.db
 
 # Logs and private data: never commit
 *.log
-*.log.gz
 *.gz
 samples/real/
 private/
