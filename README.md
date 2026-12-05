@@ -14,13 +14,14 @@ A command-line tool that lifts the important lines out of noisy logs.
   list picks which of them to show.
 - **Keyword lists** in `filtering_rules.yaml`, matched with the same letter
   case:
-  - `critical_findings`: matching log lines are always shown;
-  - `findings`: matching log lines are shown unless `ignore` also matches
+  - `must_show`: matching log lines are always shown;
+  - `show`: matching log lines are shown unless `ignore` also matches
     them;
   - `ignore`: matching log lines are hidden, but never a critical finding
     or a static finding.
-- **Nothing important is hidden.** Static findings are always shown too:
-  log lines without a log level, log lines with a second log level,
+- **Nothing important is hidden.** Static rules built into the tool are
+  always applied, and `filtering_rules.yaml` shows a summary of them. Their
+  static findings are always shown: log lines without a log level, log lines with a second log level,
   interrupted log lines, and input that could not be read to the end. If a
   filter list or flag would have hidden a critical finding or a static
   finding, the report says which.

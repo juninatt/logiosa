@@ -14,7 +14,7 @@ logs. Version 1 starts with:
 1. **Log levels.** The log level of every log line is identified and can be
    filtered on.
 2. **Filter lists.** Lists in `filtering_rules.yaml` decide which log lines
-   are shown: `critical_findings`, `findings`, `ignore` and `log_levels`.
+   are shown: `must_show`, `show`, `ignore` and `log_levels`.
 
 Nothing that is not required for version 1 is kept in the repository:
 no code, requirements, docs or notes for later features.
@@ -63,9 +63,9 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   when `ignore` matches it.
 - **Keyword lists**, matched anywhere on the log line except the
   effective_level, with the same letter case only:
-  - `critical_findings`: the log line is a critical finding and is always
-    shown;
-  - `findings`: the log line is shown unless `ignore` matches it;
+  - `must_show`: the log line is a critical finding and is always shown;
+  - `show`: the log line is a finding and is shown unless `ignore` matches
+    it;
   - `ignore`: the log line is hidden, except a critical finding, a static
     finding or a log line that `log_levels` selects.
 
@@ -73,11 +73,11 @@ docstrings, all Markdown files, commit messages, CLI help and output.
 
 Critical findings and static findings are shown **always**.
 
-- A **critical finding** is a log line that the `critical_findings` list
-  matches, and nothing else. A log line with log level ERROR is a critical
+- A **critical finding** is a log line that the `must_show` list matches, and nothing else. A log line with log level ERROR is a critical
   finding only when the list matches it.
-- A **static finding** is a log line in `findings_static`, the tool's
-  built-in list: a log line without a log level; a log line that contains
+- A **static finding** is a log line that one of the **static rules** finds.
+  The static rules are built into the tool, and `filtering_rules.yaml`
+  shows a summary of them. They find a log line without a log level; a log line that contains
   ERROR, WARN, INFO or DEBUG anywhere except in its effective_level, in any
   letter case and also inside another word; an interrupted log line; and
   incomplete input.
@@ -86,7 +86,7 @@ Critical findings and static findings are shown **always**.
 - When a filter list or a flag would have hidden one, it is shown anyway
   and the report states the conflict and which list or flag caused it.
 - Every mechanism that selects or hides log lines must be checked against
-  this rule, and gets a case in `tests/test_critical_findings.py`, which
+  this rule, and gets a case in `tests/test_always_shown.py`, which
   runs in CI.
 
 ## 6. Tech stack and layout
