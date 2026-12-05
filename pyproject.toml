@@ -1,7 +1,7 @@
 [project]
 name = "logiosa"
 version = "0.1.0.dev0"
-description = "Filter noise and detect known fault patterns in structured device logs."
+description = "Lift the important log lines out of noisy logs."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

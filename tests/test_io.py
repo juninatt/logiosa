@@ -16,8 +16,6 @@ from logiosa.io import (
     skip_duplicates,
 )
 
-FIXTURES = Path(__file__).parent / "fixtures"
-
 
 def _texts(path: Path) -> list[str]:
     """Read a file and return the text of its log lines only."""
@@ -121,13 +119,6 @@ def test_reading_is_lazy(tmp_path: Path) -> None:
     assert isinstance(read_log_lines(log_file), Iterator)
 
 
-def test_reads_every_log_line_of_a_fixture() -> None:
-    texts = _texts(FIXTURES / "valid.txt")
-
-    assert len(texts) == 12
-    assert texts[0].startswith("@2026-03-14 09:26:53.589 ")
-
-
 # gzip
 
 
@@ -168,13 +159,6 @@ def test_damaged_gzip_content_is_reported(tmp_path: Path) -> None:
     log_file = _write(tmp_path / "a.gz", bytes(data))
 
     assert isinstance(list(read_log_lines(log_file))[-1], IncompleteInput)
-
-
-def test_reads_a_gzipped_fixture(tmp_path: Path) -> None:
-    data = (FIXTURES / "valid.txt").read_bytes()
-    log_file = _write(tmp_path / "valid.txt.gz", gzip.compress(data))
-
-    assert len(list(read_log_lines(log_file))) == 12
 
 
 # zip
@@ -277,14 +261,13 @@ def test_encrypted_file_in_zip_is_reported(tmp_path: Path) -> None:
     assert items[1] == LogLine("second", f"{archive}/b.txt", 1)
 
 
-def test_reads_every_fixture_from_a_zip(tmp_path: Path) -> None:
-    fixtures = sorted(FIXTURES.glob("*.txt"))
-    archive = _zip(
-        tmp_path / "fixtures.zip", {p.name: p.read_bytes() for p in fixtures}
-    )
+def test_zip_reads_the_same_log_lines_as_the_files(tmp_path: Path) -> None:
+    contents = {"a.txt": b"one\r\ntwo\n", "b.txt": b"three\nfour"}
+    files = [_write(tmp_path / name, data) for name, data in contents.items()]
+    archive = _zip(tmp_path / "logs.zip", contents)
 
     from_zip = _texts(archive)
-    from_files = [text for p in fixtures for text in _texts(p)]
+    from_files = [text for p in files for text in _texts(p)]
 
     assert from_zip == from_files
 

@@ -11,7 +11,7 @@ from logiosa import __version__
 
 app = typer.Typer(
     name="wl",
-    help="Filter noise and detect known fault patterns in structured device logs.",
+    help="Lift the important log lines out of noisy logs.",
     no_args_is_help=True,
     add_completion=False,
 )
@@ -44,4 +44,4 @@ def main(
         ),
     ] = False,
 ) -> None:
-    """Filter noise and detect known fault patterns in structured device logs."""
+    """Lift the important log lines out of noisy logs."""

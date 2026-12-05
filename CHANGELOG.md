@@ -14,8 +14,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Leak guard pre-commit hooks that block secrets, log files and private
   patterns in files and commit messages.
 - Continuous integration on Windows with ruff, mypy and pytest.
-- Built-in example config with an invented log format and invented modules,
-  so the tool can be tried and tested without real logs.
 - Streamed reading of log files, directories and wildcard patterns, tolerant of
   Windows line endings and invalid UTF-8.
 - Gzip-compressed log files are read directly, recognised by their content.
