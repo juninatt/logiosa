@@ -4,11 +4,9 @@ Architecture and logic decisions, oldest first. Each entry states the
 decision, why it was made and its consequences. A superseded decision is kept
 and marked as such.
 
-On 2026-12-04 the scope was cut back to keyword lists and log levels.
-Decisions about features that are no longer in scope (the log format in
-config field by field, strict validation, damaged log lines, the findings
-model, profiles, the time model, the browser interface and others) were
-removed; they can be read in the git history. Their ids are not reused.
+Only decisions that apply to version 1 are kept. Decisions about features
+that were dropped or moved to a later version were removed; their ids are
+not reused.
 
 ## D-009 Streaming generator pipeline (2026-12-02)
 
@@ -22,8 +20,9 @@ unexpected input.
 
 ## D-011 Platform support (2026-12-02)
 
-**Decision:** v0.x officially supports Windows. Linux and macOS support starts
-at v1.0.0. Code is written cross-platform from the start.
+**Decision:** Windows is supported. Code is written cross-platform:
+`pathlib`, explicit `encoding="utf-8"`, and Windows line endings are
+tolerated.
 
 ## D-012 Tooling (2026-12-02)
 

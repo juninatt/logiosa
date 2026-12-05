@@ -25,8 +25,7 @@ A command-line tool that lifts the important lines out of noisy logs.
 
 ## Installation
 
-Requires Python 3.11 or later. Windows is supported in v0.x; Linux and macOS
-follow in v1.0.0.
+Requires Python 3.11 or later. Windows is supported.
 
 With [uv](https://docs.astral.sh/uv/):
 

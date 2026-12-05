@@ -16,9 +16,8 @@ logs. The scope was cut back on 2026-12-04 to what comes first:
 2. **Keyword lists.** Three lists of keywords in config decide which log
    lines are shown: critical finding, finding and ignore.
 
-Everything else (log format fields, components, time filters, findings from
-rules, output formats and more) is a later feature. The user decides which
-later features go into version 1.
+Nothing that is not required for version 1 is kept in the repository:
+no code, requirements, docs or notes for later features.
 
 Requirements and terms are local working documents in the untracked `docs/`
 folder and are never committed. Architecture and logic decisions are in
@@ -55,16 +54,19 @@ docstrings, all Markdown files, commit messages, CLI help and output.
 - **Log level:** the config lists the allowed log level values exactly and
   case-sensitively. The log line's own log level, the effective_level, is
   identified on every log line; any other log level value on the same log
-  line is an embedded_level. A log line with more than one log level is
-  lifted. A log line without a log level is always an error.
-- **Log level filtering:** no filtering, one log level, a combination, and a
-  combination with other rules, including negation.
+  line is an embedded_level. A log line with more than one log level can be
+  identified and extracted. A log line without a log level is always an
+  error.
+- **Log level filtering:** a setting of its own, independent of the keyword
+  lists: no filtering, one log level, a combination, or every log level
+  except some. A log line whose log level the filter selects is shown
+  whatever the keyword lists match.
 - **Keyword lists**, matched anywhere on the log line except the
   effective_level, regardless of letter case:
   - critical finding: the log line is always shown;
   - finding: the log line is shown unless the ignore list matches it;
   - ignore: the log line is hidden, except when the critical finding list
-    matches it.
+    matches it or the log level filter selects it.
 
 ## 5. Critical findings (D-015)
 
@@ -92,7 +94,7 @@ critical finding list matches it.
 - Google-style docstrings on all public code in `src/`, enforced by ruff.
 - ruff (lint and format), mypy (strict on `src`, `tests` and `tools`),
   pytest with pytest-cov, pre-commit.
-- GitHub Actions on Windows until v1.0.0, then Windows, macOS and Linux.
+- GitHub Actions on Windows.
 - Cross-platform code from the start: `pathlib`, explicit `encoding="utf-8"`,
   tolerate CRLF.
 - No franchise logos, artwork or quotations anywhere in the repository.
