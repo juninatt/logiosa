@@ -1,29 +1,25 @@
-r"""Reading log input: turn files, directories and globs into a stream of log lines.
+r"""Reading log input: turn files, directories and wildcard patterns into log lines.
 
 Reading is streamed: one log line is held in memory at a time, so the size of
 the input does not matter. Log lines are split on ``\n`` only, and a trailing
 ``\r`` is removed, so files with Windows line endings read the same as files
 with Unix line endings. Bytes that are not valid UTF-8 are replaced instead of
-stopping the run, because corrupt log lines are reported as findings later.
+stopping the run, so one damaged log line does not stop the rest from being
+read.
 
 Gzip files are recognised by their content, not their name, and are
 decompressed while they are read. Zip archives are also recognised by their
 content; every file inside them is read in turn, without unpacking anything
 to disk. Compressed data that is damaged or ends early does not stop the run:
-every log line that can be read is yielded, followed by an `InputIssue` that
-later becomes a critical finding.
+every log line that can be read is yielded, followed by an
+`IncompleteInput`, which is a built-in critical finding.
 """
 
 import gzip
 import hashlib
-import os
-import shutil
-import sys
-import tempfile
 import zipfile
 import zlib
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path, PurePosixPath
@@ -58,12 +54,12 @@ class LogLine:
 
 
 @dataclass(frozen=True, slots=True)
-class InputIssue:
+class IncompleteInput:
     """A file that could not be read to the end.
 
-    The log lines before the problem are still read and analysed. The issue
-    is reported as a critical finding, so nobody reads the results without
-    knowing that part of the input is missing.
+    The log lines before the damaged part are still read and analysed.
+    Incomplete input is a built-in critical finding (D-015), so nobody reads
+    the results without knowing that part of the input is missing.
 
     Attributes:
         source: The file that could not be read to the end.
@@ -77,14 +73,15 @@ class InputIssue:
 
 
 def resolve_inputs(specs: Iterable[str]) -> list[Path]:
-    """Expand files, directories and glob patterns into a list of files.
+    """Expand files, directories and wildcard patterns into a list of files.
 
     A directory contributes the files directly inside it, sorted by name and
-    without hidden files. A glob contributes its matches, sorted by name. The
+    without hidden files. A wildcard pattern contributes its matches, sorted by
+    name. The
     same file given twice is listed once, in the place it was first given.
 
     Args:
-        specs: Paths to files or directories, or glob patterns.
+        specs: Paths to files or directories, or wildcard patterns.
 
     Returns:
         The files to read, in order.
@@ -120,7 +117,7 @@ def skip_duplicates(paths: Iterable[Path]) -> tuple[list[Path], list[SkippedDupl
     """Leave out files whose bytes are identical to an earlier file.
 
     The same log is often given twice, for example as a copy in another folder,
-    which would count every event twice. Only files of equal size are hashed,
+    which would show every log line twice. Only files of equal size are hashed,
     so in the usual case no file is read here at all.
 
     Args:
@@ -155,7 +152,7 @@ def skip_duplicates(paths: Iterable[Path]) -> tuple[list[Path], list[SkippedDupl
 
 def read_log_lines(
     path: Path, source: str | None = None
-) -> Iterator[LogLine | InputIssue]:
+) -> Iterator[LogLine | IncompleteInput]:
     """Read a file as a stream of log lines.
 
     A zip archive is read file by file, in name order. Each file inside it is
@@ -163,13 +160,13 @@ def read_log_lines(
 
     Args:
         path: The file to read.
-        source: The name shown to the user; the path when not given. Used
-            for buffered stdin, whose temporary file name means nothing.
+        source: The name shown to the user; the path when not given. Useful
+            when the file is a temporary copy whose own name means nothing.
 
     Yields:
         Each log line with its source and line number. An empty last line,
         left by a final line ending, is not yielded. If compressed data is
-        damaged or ends early, an `InputIssue` follows the last readable log
+        damaged or ends early, an `IncompleteInput` follows the last readable log
         line of that file, and reading continues with the next file.
     """
     with path.open("rb") as probe:
@@ -181,38 +178,12 @@ def read_log_lines(
         yield from _read_file(name, lambda: path.open("rb"))
 
 
-@contextmanager
-def buffered_stdin(stream: IO[bytes] | None = None) -> Iterator[Path]:
-    """Copy standard input to a temporary file so it can be read twice.
-
-    Validation reads all input before the analysis reads it again, and stdin
-    can only be read once. The copy is made in chunks, so memory use stays
-    flat. The temporary file is created with private permissions in the
-    user's own temporary directory, and is deleted when the block ends, also
-    after an error, because it holds log content.
-
-    Args:
-        stream: The stream to copy; ``sys.stdin.buffer`` when not given.
-
-    Yields:
-        The path of the temporary file. Read it with ``source="<stdin>"``.
-    """
-    handle, name = tempfile.mkstemp(prefix="logiosa-stdin-")
-    path = Path(name)
-    try:
-        with os.fdopen(handle, "wb") as copy:
-            shutil.copyfileobj(sys.stdin.buffer if stream is None else stream, copy)
-        yield path
-    finally:
-        path.unlink(missing_ok=True)
-
-
-def _read_zip(path: Path, name: str) -> Iterator[LogLine | InputIssue]:
+def _read_zip(path: Path, name: str) -> Iterator[LogLine | IncompleteInput]:
     """Read every file inside a zip archive, in name order."""
     try:
         archive = zipfile.ZipFile(path)
     except zipfile.BadZipFile:
-        yield InputIssue(
+        yield IncompleteInput(
             name,
             0,
             "the zip archive is damaged or incomplete and could not be opened",
@@ -225,7 +196,7 @@ def _read_zip(path: Path, name: str) -> Iterator[LogLine | InputIssue]:
                 continue
             source = f"{name}/{info.filename}"
             if info.flag_bits & _ZIP_ENCRYPTED:
-                yield InputIssue(
+                yield IncompleteInput(
                     source, 0, "the file is encrypted and could not be read"
                 )
                 continue
@@ -234,7 +205,7 @@ def _read_zip(path: Path, name: str) -> Iterator[LogLine | InputIssue]:
 
 def _read_file(
     source: str, open_raw: Callable[[], IO[bytes]]
-) -> Iterator[LogLine | InputIssue]:
+) -> Iterator[LogLine | IncompleteInput]:
     """Read one file, plain or gzip-compressed, as a stream of log lines.
 
     Args:
@@ -243,7 +214,7 @@ def _read_file(
             once to read.
 
     Yields:
-        Each log line, and an `InputIssue` if compressed data is damaged.
+        Each log line, and an `IncompleteInput` if compressed data is damaged.
     """
     line_no = 0
     try:
@@ -258,7 +229,7 @@ def _read_file(
                 text = chunk.decode("utf-8", errors="replace").removesuffix("\n")
                 yield LogLine(text.removesuffix("\r"), source, line_no)
     except (gzip.BadGzipFile, zipfile.BadZipFile, EOFError, zlib.error):
-        yield InputIssue(
+        yield IncompleteInput(
             source,
             line_no,
             "the compressed data is damaged or incomplete; log lines after "
@@ -297,7 +268,7 @@ def _expand(spec: str) -> list[Path]:
 
 
 def _glob(spec: str) -> Iterator[Path]:
-    """Glob a pattern that may be absolute, such as ``C:/logs/*.txt``."""
+    """Expand a wildcard pattern that may be absolute, such as ``C:/logs/*.txt``."""
     parts = Path(spec).parts
     first = next(i for i, part in enumerate(parts) if _GLOB_CHARACTERS & set(part))
     base = Path(*parts[:first]) if first else Path()

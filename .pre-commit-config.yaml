@@ -4,15 +4,24 @@ default_stages: [pre-commit]
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
+    # Windows Application Control blocks the .exe launchers that pre-commit
+    # creates for these hooks, so each runs as a Python module instead.
     hooks:
       - id: check-added-large-files
+        entry: python -m pre_commit_hooks.check_added_large_files
       - id: check-merge-conflict
+        entry: python -m pre_commit_hooks.check_merge_conflict
       - id: check-toml
+        entry: python -m pre_commit_hooks.check_toml
       - id: check-yaml
+        entry: python -m pre_commit_hooks.check_yaml
       - id: end-of-file-fixer
+        entry: python -m pre_commit_hooks.end_of_file_fixer
       - id: mixed-line-ending
+        entry: python -m pre_commit_hooks.mixed_line_ending
         args: [--fix=lf]
       - id: trailing-whitespace
+        entry: python -m pre_commit_hooks.trailing_whitespace_fixer
 
   - repo: local
     hooks:

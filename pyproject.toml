@@ -1,7 +1,7 @@
 [project]
 name = "logiosa"
 version = "0.1.0.dev0"
-description = "Filter noise and detect known fault patterns in structured device logs."
+description = "Lift the important log lines out of noisy logs."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -18,12 +18,10 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "platformdirs>=4.2",
     "pydantic>=2.7",
     "pyyaml>=6.0.1",
     "rich>=13.7",
     "typer>=0.13",
-    "tzdata>=2024.1",
 ]
 
 [project.scripts]

@@ -2,38 +2,30 @@
 
 > It's Log-i-**O**-sa, not Log-i-o-**SA**.
 
-A command-line tool that lifts the important lines out of noisy, structured
-logs. It filters away the noise and detects known fault patterns, attributing
-each finding to the component that caused it.
+A command-line tool that lifts the important lines out of noisy logs.
 
 > **Status:** early development. Only `wl --version` works so far. The
-> planned behaviour is described in [CLAUDE.md](CLAUDE.md) and the design
-> decisions in [DECISIONS.md](DECISIONS.md).
+> design decisions are in [DECISIONS.md](DECISIONS.md).
 
-## Highlights (planned)
+## Planned first
 
-- **Your format, your components.** The log format, the components and the
-  fault patterns are all described in a YAML config. No code changes are
-  needed for a new system.
-- **Strict about structure.** If a log does not match the configured format,
-  nothing is analysed and you get a precise report of what deviates and where
-  to fix the config.
-- **Short commands.** One search per run, with one-letter flags.
-- **A safety net.** Suspicious events that your filter hides are still listed
-  in a separate section.
-- **Colour everywhere**, in the terminal and in saved HTML reports.
-
-```
-wl -t 11:50-12:20            # a time window, noise removed
-wl -m frontend -l warn       # one component, WARN and above
-wl -g "timeout|retry"        # lines matching a pattern
-wl findings                  # everything that looks wrong
-```
+- **Log levels.** Every log line's log level is recognised, from a list of
+  log level values in your config, and you can filter on one log level or
+  a combination.
+- **Three keyword lists** in your config:
+  - *critical finding*: matching log lines are always shown;
+  - *finding*: matching log lines are shown unless the ignore list also
+    matches them;
+  - *ignore*: matching log lines are hidden, but never a critical finding.
+- **Nothing important is hidden.** Critical findings are always shown,
+  whatever your config, filters or flags: the log lines your critical
+  finding list matches, log lines without a log level, and input that could
+  not be read to the end. If a setting or flag would have hidden one, the
+  report says which.
 
 ## Installation
 
-Requires Python 3.11 or later. Windows is supported in v0.x; Linux and macOS
-follow in v1.0.0.
+Requires Python 3.11 or later. Windows is supported.
 
 With [uv](https://docs.astral.sh/uv/):
 

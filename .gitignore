@@ -26,11 +26,12 @@ Thumbs.db
 
 # Logs and private data: never commit
 *.log
-*.log.gz
 *.gz
 samples/real/
 private/
 tests/local/
 .leakguard.local
 CLAUDE.local.md
+# Requirements and terminology are local working documents.
+docs/
 .claude/settings.local.json
