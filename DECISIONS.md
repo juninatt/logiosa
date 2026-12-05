@@ -1,8 +1,10 @@
 # Decisions
 
 Architecture and logic decisions, oldest first. Each entry states the
-decision, why it was made and its consequences. A superseded decision is kept
-and marked as such.
+decision, why it was made and its consequences. Changes to decisions about
+architecture, design, logic and purpose are kept as dated "Changed" notes,
+so they can be traced back. Details such as specific filtering rules are
+described as they stand now, without history.
 
 Only decisions that apply to version 1 are kept. Decisions about features
 that were dropped or moved to a later version were removed; their ids are
@@ -29,44 +31,46 @@ tolerated.
 **Decision:** uv for development, hatchling as build backend (plain
 `pip install .` works), Typer, Rich, PyYAML with pydantic.
 
-**Changed (2026-12-05):** platformdirs was dropped; where the config lives is
-not decided yet.
+**Changed (2026-12-05):** platformdirs was dropped; where
+`filtering_rules.yaml` is read from is not decided yet.
 
-## D-014 Incomplete input is a critical finding, not a stop (2026-12-03)
+## D-014 Incomplete input is a static finding, not a stop (2026-12-03)
 
 **Decision:** When a file cannot be read to the end, for example a gzip file
 that is damaged or was copied while it was still being written, every log line
-that can be read is still analysed. The missing part is reported as a
-*critical* finding, shown at the top of every output and never hidden.
+that can be read is still analysed. The missing part is reported as a static
+finding, shown in every output and never hidden.
 
 **Why:** An incomplete log may be all there is to investigate, so the analysis
 must not stop. Results from incomplete input can mislead, so the reader must
 see at once that part of the input is missing.
 
-## D-015 Critical findings are always shown (2026-12-03)
+**Changed (2026-12-05):** incomplete input was a critical finding; it is now
+a static finding (D-015).
 
-**Decision:** Critical findings are reported in every run, whatever the
-config, the filters or the flags. They come in two parts:
+## D-015 Critical findings and static findings are always shown (2026-12-03)
 
-- **the critical finding list:** every log line that a keyword in the list
-  matches;
-- **built-in critical findings,** which need no keyword: every log line
-  without a log level, and incomplete input (D-014).
+**Decision:** Critical findings and static findings are reported in every
+run, whatever the filter lists or the flags.
 
-A log line whose log level is ERROR is not a critical finding by itself; it
-is one only when the critical finding list matches it.
+- **Critical finding:** a log line that a keyword in the `critical_findings`
+  list in `filtering_rules.yaml` matches. A log line whose log level is ERROR
+  is a critical finding only when the list matches it.
+- **Static finding:** a log line in `findings_static`, the tool's built-in
+  list, which needs no keyword: a log line without a log level, a log line
+  with a second log level, an interrupted log line, and incomplete input
+  (D-014).
 
-Nothing can hide a critical finding: not the config, the ignore list, a
-filter or a flag typed on the command line. When a setting or a flag would
-have hidden a critical finding, it is shown anyway, and the report states
-that there is a conflict and which setting or flag caused it. The only way
-to stop showing a critical finding is to remove it from critical findings
-in the config.
+Nothing can hide them: not a filter list, the `ignore` list or a flag typed
+on the command line. When a filter list or a flag would have hidden one, it
+is shown anyway, and the report states that there is a conflict and which
+list or flag caused it. The only way to stop showing a critical finding is to
+remove its keyword from `critical_findings`.
 
-**Why:** The tool exists to find what went wrong. A setting or flag written
-for one purpose can hide something by mistake that nobody foresaw when it was
-written. A report that silently leaves out something the user asked to
-always see cannot be trusted, which makes the tool pointless.
+**Why:** The tool exists to find what went wrong. A filter list or flag
+written for one purpose can hide something by mistake that nobody foresaw
+when it was written. A report that silently leaves out something the user
+asked to always see cannot be trusted, which makes the tool pointless.
 
 **Consequences:**
 
@@ -74,10 +78,9 @@ always see cannot be trusted, which makes the tool pointless.
   rule when it is built, and gets a case in
   `tests/test_critical_findings.py`, which runs in CI.
 
-**Changed (2026-12-04):** the group was cut back with the scope. ERROR log
-lines and the other suspicious events left the group; format errors, damaged
-log lines and configured findings return when those features do.
+**Changed (2026-12-04):** the log lines that are always shown were cut back
+with the scope. ERROR log lines are no longer always shown by themselves.
 
-**Changed (2026-12-05):** the always-show group was renamed critical
-findings, with the critical finding list and the built-in critical findings
-as its two parts.
+**Changed (2026-12-05):** "critical findings" covered everything that is
+always shown. It now means only log lines that the `critical_findings` list
+matches; what the tool finds without a keyword is a static finding.

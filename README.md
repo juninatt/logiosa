@@ -9,19 +9,21 @@ A command-line tool that lifts the important lines out of noisy logs.
 
 ## Planned first
 
-- **Log levels.** Every log line's log level is recognised, from a list of
-  log level values in your config, and you can filter on one log level or
-  a combination.
-- **Three keyword lists** in your config:
-  - *critical finding*: matching log lines are always shown;
-  - *finding*: matching log lines are shown unless the ignore list also
-    matches them;
-  - *ignore*: matching log lines are hidden, but never a critical finding.
-- **Nothing important is hidden.** Critical findings are always shown,
-  whatever your config, filters or flags: the log lines your critical
-  finding list matches, log lines without a log level, and input that could
-  not be read to the end. If a setting or flag would have hidden one, the
-  report says which.
+- **Log levels.** Every log line's own log level is recognised: ERROR, WARN,
+  INFO or DEBUG in square brackets after the first `: `. The `log_levels`
+  list picks which of them to show.
+- **Keyword lists** in `filtering_rules.yaml`, matched with the same letter
+  case:
+  - `critical_findings`: matching log lines are always shown;
+  - `findings`: matching log lines are shown unless `ignore` also matches
+    them;
+  - `ignore`: matching log lines are hidden, but never a critical finding
+    or a static finding.
+- **Nothing important is hidden.** Static findings are always shown too:
+  log lines without a log level, log lines with a second log level,
+  interrupted log lines, and input that could not be read to the end. If a
+  filter list or flag would have hidden a critical finding or a static
+  finding, the report says which.
 
 ## Installation
 
@@ -63,7 +65,7 @@ The pre-commit hooks run a leak guard on every commit. To add patterns of
 your own that must never be committed, put one regular expression per line in
 an untracked `.leakguard.local` file at the repository root.
 
-Keep real logs and real configuration outside version control: `samples/real/`
+Keep real logs and real filter lists outside version control: `samples/real/`
 and `private/` are ignored for that purpose.
 
 ## Licence

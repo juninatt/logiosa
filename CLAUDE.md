@@ -9,12 +9,12 @@ Architecture and logic decisions are recorded in `DECISIONS.md`.
 ## 1. Purpose
 
 A Python command-line tool that lifts the important log lines out of noisy
-logs. The scope was cut back on 2026-12-04 to what comes first:
+logs. Version 1 starts with:
 
 1. **Log levels.** The log level of every log line is identified and can be
    filtered on.
-2. **Keyword lists.** Three lists of keywords in config decide which log
-   lines are shown: critical finding, finding and ignore.
+2. **Filter lists.** Lists in `filtering_rules.yaml` decide which log lines
+   are shown: `critical_findings`, `findings`, `ignore` and `log_levels`.
 
 Nothing that is not required for version 1 is kept in the repository:
 no code, requirements, docs or notes for later features.
@@ -31,8 +31,8 @@ real process, class or logger names, versions, device ids, hostnames or
 incident dates. This applies to files, commit messages, branch names, issues
 and pull requests.
 
-- Real logs live in `samples/real/` and real config in `private/` or the user
-  config directory. Both are outside version control.
+- Real logs live in `samples/real/` and real filter lists in `private/`.
+  Both are outside version control.
 - Private project notes live in the untracked `CLAUDE.local.md`.
 - Committed fixtures are hand-written synthetic lines with invented vocabulary,
   that do not resemble any real log.
@@ -50,37 +50,41 @@ docstrings, all Markdown files, commit messages, CLI help and output.
 - **Input:** log files, plain or gzip, directories and wildcard patterns.
   Zip archives are read too, and byte-identical files are read once
   (`src/logiosa/io.py`). A file that cannot be read to the end is
-  incomplete input, a critical finding (D-014).
-- **Log level:** the config lists the allowed log level values exactly and
-  case-sensitively. The log line's own log level, the effective_level, is
-  identified on every log line; any other log level value on the same log
-  line is an embedded_level. A log line with more than one log level can be
-  identified and extracted. A log line without a log level is always an
-  error.
-- **Log level filtering:** a setting of its own, independent of the keyword
-  lists: no filtering, or one or more log levels chosen from the allowed
-  log level values. A log line whose log level the filter selects is shown
-  whatever the keyword lists match.
+  incomplete input, a static finding (D-014).
+- **Log level:** the effective_level, the log line's own log level, stands
+  in square brackets directly after the first `: ` on the log line. Only
+  ERROR, WARN, INFO and DEBUG, in upper case, are effective_levels; any
+  other value there means the log line has no log level. The rule that
+  finds the effective_level lives in `filtering_rules.yaml`, apart from the
+  filter lists.
+- **Log level filtering:** the `log_levels` list selects which
+  effective_levels are shown; an empty list selects none. It works
+  independently of the keyword lists: a log line it selects is shown even
+  when `ignore` matches it.
 - **Keyword lists**, matched anywhere on the log line except the
-  effective_level, regardless of letter case:
-  - critical finding: the log line is always shown;
-  - finding: the log line is shown unless the ignore list matches it;
-  - ignore: the log line is hidden, except when the critical finding list
-    matches it or the log level filter selects it.
+  effective_level, with the same letter case only:
+  - `critical_findings`: the log line is a critical finding and is always
+    shown;
+  - `findings`: the log line is shown unless `ignore` matches it;
+  - `ignore`: the log line is hidden, except a critical finding, a static
+    finding or a log line that `log_levels` selects.
 
-## 5. Critical findings (D-015)
+## 5. Critical findings and static findings (D-015)
 
-Critical findings are shown **always**. They come in two parts: the
-critical finding list (log lines that a keyword in it matches) and the
-built-in critical findings (log lines without a log level, and incomplete
-input). A log line with log level ERROR is a critical finding only when the
-critical finding list matches it.
+Critical findings and static findings are shown **always**.
 
-- Nothing can hide a critical finding: no config, no ignore list, no filter
-  and no flag typed on the command line.
-- When a setting or a flag would have hidden a critical finding, it is shown
-  anyway and the report states the conflict and which setting or flag
-  caused it.
+- A **critical finding** is a log line that the `critical_findings` list
+  matches, and nothing else. A log line with log level ERROR is a critical
+  finding only when the list matches it.
+- A **static finding** is a log line in `findings_static`, the tool's
+  built-in list: a log line without a log level; a log line that contains
+  ERROR, WARN, INFO or DEBUG anywhere except in its effective_level, in any
+  letter case and also inside another word; an interrupted log line; and
+  incomplete input.
+- Nothing can hide them: no filter list and no flag typed on the command
+  line.
+- When a filter list or a flag would have hidden one, it is shown anyway
+  and the report states the conflict and which list or flag caused it.
 - Every mechanism that selects or hides log lines must be checked against
   this rule, and gets a case in `tests/test_critical_findings.py`, which
   runs in CI.
@@ -121,7 +125,7 @@ For every commit:
 Conventions:
 
 - Conventional Commits **with a scope**, e.g.
-  `feat(parsing): extract embedded levels`. Subject ≤ 72 characters,
+  `feat(filtering): identify the effective log level`. Subject ≤ 72 characters,
   imperative mood, no trailing period.
 - The body is a bullet list using `-` that explains *why*.
 - Each commit leaves the repository working with tests passing.
