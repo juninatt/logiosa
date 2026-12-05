@@ -62,7 +62,9 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   independently of the keyword lists: a log line it selects is shown even
   when `ignore` matches it.
 - **Keyword lists**, matched anywhere on the log line except the
-  effective_level, with the same letter case only:
+  effective_level. Each list has its own setting for letter case;
+  without it the list is case-sensitive and the tool warns. The
+  `log_levels` list is always case-sensitive.
   - `must_show`: the log line is a critical finding and is always shown;
   - `show`: the log line is a finding and is shown unless `ignore` matches
     it;
@@ -73,14 +75,16 @@ docstrings, all Markdown files, commit messages, CLI help and output.
 
 Critical findings and static findings are shown **always**.
 
-- A **critical finding** is a log line that the `must_show` list matches, and nothing else. A log line with log level ERROR is a critical
-  finding only when the list matches it.
+- A **critical finding** is a log line that the `must_show` list matches,
+  and nothing else. A log line with log level ERROR is a critical finding
+  only when the list matches it.
 - A **static finding** is a log line that one of the **static rules** finds.
-  The static rules are built into the tool, and `filtering_rules.yaml`
-  shows a summary of them. They find a log line without a log level; a log line that contains
-  ERROR, WARN, INFO or DEBUG anywhere except in its effective_level, in any
-  letter case and also inside another word; an interrupted log line; and
-  incomplete input.
+  The static rules are built into the tool, which writes a summary of them
+  to `static_rules.yaml`, next to `filtering_rules.yaml`, on every run. They
+  find a log line without a log level; a log line that contains ERROR, WARN,
+  INFO or DEBUG anywhere except in its effective_level, in any letter case
+  and also inside another word; an interrupted log line; and incomplete
+  input.
 - Nothing can hide them: no filter list and no flag typed on the command
   line.
 - When a filter list or a flag would have hidden one, it is shown anyway
@@ -125,8 +129,8 @@ For every commit:
 Conventions:
 
 - Conventional Commits **with a scope**, e.g.
-  `feat(filtering): identify the effective log level`. Subject ≤ 72 characters,
-  imperative mood, no trailing period.
+  `feat(filtering): identify the effective log level`. Subject ≤ 72
+  characters, imperative mood, no trailing period.
 - The body is a bullet list using `-` that explains *why*.
 - Each commit leaves the repository working with tests passing.
 - Work happens on `feat/<short-name>` branches from `main`,

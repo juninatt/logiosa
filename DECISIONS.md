@@ -57,11 +57,11 @@ run, whatever the filter lists or the flags.
   in `filtering_rules.yaml` matches. A log line whose log level is ERROR
   is a critical finding only when the list matches it.
 - **Static finding:** a log line that one of the static rules finds. The
-  static rules are built into the tool and need no keyword;
-  `filtering_rules.yaml` shows a summary of them. They find a log line
-  without a log level, a log line
-  with a second log level, an interrupted log line, and incomplete input
-  (D-014).
+  static rules are built into the tool and need no keyword. On every run
+  the tool writes a summary of them to `static_rules.yaml`, next to
+  `filtering_rules.yaml`. They find a log line without a log level, a log
+  line with a second log level, an interrupted log line, and incomplete
+  input (D-014).
 
 Nothing can hide them: not a filter list, the `ignore` list or a flag typed
 on the command line. When a filter list or a flag would have hidden one, it
