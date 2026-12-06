@@ -53,21 +53,25 @@ a static finding (D-015).
 **Decision:** Critical findings and static findings are reported in every
 run, whatever the filter lists or the flags.
 
-- **Critical finding:** a log line that a keyword in the `must_show` list
-  in `filtering_rules.yaml` matches. A log line whose log level is ERROR
-  is a critical finding only when the list matches it.
-- **Static finding:** a log line that one of the static rules finds. The
-  static rules are built into the tool and need no keyword. On every run
-  the tool writes a summary of them to `static_rules.yaml`, next to
+- **Static rules** are built into the tool and need no keyword. On every
+  run the tool writes a summary of them to `static_rules.yaml`, next to
   `filtering_rules.yaml`. They find a log line without a log level, a log
   line with a second log level, an interrupted log line, and incomplete
-  input (D-014).
+  input (D-014). Each has a `critical` flag in `filtering_rules.yaml`;
+  without it the rule is critical and the tool warns.
+- **Critical findings:** the log lines that a keyword in the `must_show`
+  list matches, and the log lines found by a static rule with the flag
+  set. A log line whose log level is ERROR is not a critical finding by
+  itself.
+- **Static findings:** the log lines found by a static rule without the
+  flag.
 
 Nothing can hide them: not a filter list, the `ignore` list or a flag typed
 on the command line. When a filter list or a flag would have hidden one, it
 is shown anyway, and the report states that there is a conflict and which
-list or flag caused it. The only way to stop showing a critical finding is to
-remove its keyword from `must_show`.
+list or flag caused it. A log line stops being a critical finding only when
+its keyword is removed from `must_show` or the `critical` flag of its static
+rule is cleared; a static finding is still always shown.
 
 **Why:** The tool exists to find what went wrong. A filter list or flag
 written for one purpose can hide something by mistake that nobody foresaw
@@ -91,3 +95,10 @@ matches; what the tool finds without a keyword is a static finding.
 what they do: `critical_findings` became `must_show` and `findings` became
 `show`. "Finding" now names a result, not a list. The built-in list became
 the static rules, which are code rather than keywords.
+
+**Changed (2026-12-06):** critical findings were only log lines that
+`must_show` matches. A `critical` flag per static rule now also puts that
+rule's log lines among the critical findings, with critical as the default
+when the flag is missing, so nothing new is presented as less serious by
+mistake. The values that count as log levels moved into the
+`accepted_log_levels` list, and `log_levels` became `show_log_levels`.

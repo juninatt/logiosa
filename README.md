@@ -9,9 +9,10 @@ A command-line tool that lifts the important lines out of noisy logs.
 
 ## Planned first
 
-- **Log levels.** Every log line's own log level is recognised: ERROR, WARN,
-  INFO or DEBUG in square brackets after the first `: `. The `log_levels`
-  list picks which of them to show.
+- **Log levels.** Every log line's own log level is recognised: a value
+  from the `accepted_log_levels` list, such as ERROR, WARN, INFO or DEBUG,
+  in square brackets after the first `: `. The `show_log_levels` list picks
+  which of them to show.
 - **Keyword lists** in `filtering_rules.yaml`, each case-sensitive unless
   you turn that off for the list:
   - `must_show`: matching log lines are always shown;
@@ -21,9 +22,11 @@ A command-line tool that lifts the important lines out of noisy logs.
     or a static finding.
 - **Nothing important is hidden.** Static rules built into the tool are
   always applied, and every run writes a summary of them to
-  `static_rules.yaml`. Their static findings are always shown: log lines
-  without a log level, log lines with a second log level, interrupted log
-  lines, and input that could not be read to the end. If a
+  `static_rules.yaml`. They find log lines without a log level, log lines
+  with a second log level, interrupted log lines, and input that could not
+  be read to the end. A `critical` flag per rule decides whether these are
+  presented as critical findings or static findings; both are always
+  shown. If a
   filter list or flag would have hidden a critical finding or a static
   finding, the report says which.
 
