@@ -23,7 +23,7 @@ A command-line tool that lifts the important lines out of noisy logs.
 - **Nothing important is hidden.** Static rules built into the tool are
   always applied, and every run writes a summary of them to
   `static_rules.yaml`. They find log lines without a log level, log lines
-  with a second log level, interrupted log lines, and input that could not
+  with an embedded log level, interrupted log lines, and input that could not
   be read to the end. A `critical` flag per rule decides whether these are
   presented as critical findings or static findings; both are always
   shown. If a

@@ -27,7 +27,7 @@ accepted_log_levels: [DEBUG, INFO, WARN, ERROR]
 show_log_levels: [WARN, ERROR]
 static_rules:
   no_log_level: {critical: true}
-  second_log_level: {critical: false}
+  embedded_log_level: {critical: false}
   interrupted_log_line: {critical: true}
   incomplete_input: {critical: true}
 
@@ -68,7 +68,7 @@ def test_reads_every_list_and_the_effective_level_rule(tmp_path: Path) -> None:
     assert rules.show_log_levels == ("WARN", "ERROR")
     assert rules.critical == CriticalFlags(
         no_log_level=True,
-        second_log_level=False,
+        embedded_log_level=False,
         interrupted_log_line=True,
         incomplete_input=True,
     )
@@ -235,27 +235,27 @@ def test_every_mistake_is_reported_at_once(tmp_path: Path) -> None:
             "accepted_log_levels: must hold at least one value",
         ),
         (
-            "second_log_level: {critical: false}",
-            "second_log_level: false",
-            "static_rules > second_log_level: write it as {critical: true} or "
+            "embedded_log_level: {critical: false}",
+            "embedded_log_level: false",
+            "static_rules > embedded_log_level: write it as {critical: true} or "
             "{critical: false}",
         ),
         (
-            "second_log_level: {critical: false}",
-            "second_log_level: {critical: maybe}",
-            "static_rules > second_log_level > critical: must be true or false",
+            "embedded_log_level: {critical: false}",
+            "embedded_log_level: {critical: maybe}",
+            "static_rules > embedded_log_level > critical: must be true or false",
         ),
         (
-            "second_log_level: {critical: false}",
-            "second_log_levle: {critical: false}",
-            "static_rules > second_log_levle: unknown name; the allowed names "
-            "here are no_log_level, second_log_level, interrupted_log_line, "
+            "embedded_log_level: {critical: false}",
+            "embedded_log_levle: {critical: false}",
+            "static_rules > embedded_log_levle: unknown name; the allowed names "
+            "here are no_log_level, embedded_log_level, interrupted_log_line, "
             "incomplete_input",
         ),
         (
-            "second_log_level: {critical: false}",
-            "second_log_level: {critcal: false}",
-            "static_rules > second_log_level > critcal: unknown name; the "
+            "embedded_log_level: {critical: false}",
+            "embedded_log_level: {critcal: false}",
+            "static_rules > embedded_log_level > critcal: unknown name; the "
             "allowed names here are critical",
         ),
         ('after: ": "', "after: ''", "effective_level > after: must not be empty"),
@@ -279,7 +279,7 @@ def test_every_mistake_is_reported_at_once(tmp_path: Path) -> None:
         ),
         (
             "static_rules:\n  no_log_level: {critical: true}\n"
-            "  second_log_level: {critical: false}\n"
+            "  embedded_log_level: {critical: false}\n"
             "  interrupted_log_line: {critical: true}\n"
             "  incomplete_input: {critical: true}",
             "static_rules: [no_log_level]",
@@ -322,13 +322,13 @@ def test_keyword_mistakes_are_reported_with_mistakes_elsewhere(
 
 
 def test_missing_critical_flag_means_critical_with_a_warning(tmp_path: Path) -> None:
-    text = VALID.replace("second_log_level: {critical: false}", "second_log_level:")
+    text = VALID.replace("embedded_log_level: {critical: false}", "embedded_log_level:")
 
     loaded = load_filtering_rules(_write(tmp_path, text))
 
-    assert loaded.rules.critical.second_log_level is True
+    assert loaded.rules.critical.embedded_log_level is True
     assert loaded.warnings == (
-        "static_rules > second_log_level: critical is missing; the rule is critical",
+        "static_rules > embedded_log_level: critical is missing; the rule is critical",
     )
 
 

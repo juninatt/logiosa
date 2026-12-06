@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rule that finds the effective log level. Every mistake in the file is
   named and stops the run; a missing `case_sensitive` setting or `critical`
   flag gives a warning, and a static rule without the flag is critical.
+- The effective log level of every log line is found, and two static rules
+  find log lines without a log level and log lines with an embedded log level
+  as a whole word in any letter case, outside the brackets where the
+  effective log level belongs.
 
 ### Changed
 

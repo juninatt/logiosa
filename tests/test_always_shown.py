@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from logiosa.rules import RulesError, load_filtering_rules
+from logiosa.levels import LogLevelFinder
+from logiosa.rules import EffectiveLevelRule, RulesError, load_filtering_rules
 
 RULES = """\
 must_show:
@@ -23,7 +24,7 @@ accepted_log_levels: [DEBUG, INFO, WARN, ERROR]
 show_log_levels: []
 static_rules:
   no_log_level: {critical: true}
-  second_log_level: {critical: true}
+  embedded_log_level: {critical: true}
   interrupted_log_line: {critical: true}
   incomplete_input: {critical: true}
 effective_level:
@@ -87,3 +88,51 @@ def test_static_rule_cannot_become_less_critical_quietly(
     else:
         with pytest.raises(RulesError, match=problem):
             load_filtering_rules(path)
+
+
+# Finding the log level
+
+
+_FINDER = LogLevelFinder(
+    ("DEBUG", "INFO", "WARN", "ERROR"), EffectiveLevelRule(": ", "[", "]")
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "t1 quillon: [NOTICE] bramble",
+        "t1 quillon: [error] bramble",
+        "t1 quillon: [ INFO] bramble",
+        "t1 quillon: bramble [INFO]",
+        "t1 quillon:[Info] bramble",
+        "t1 quillon: [INFO bramble",
+        "bramble",
+        "",
+    ],
+)
+def test_log_line_without_a_log_level_is_never_missed(text: str) -> None:
+    assert _FINDER.find(text).has_no_log_level
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "t1 quillon: [INFO] ERROR",
+        "t1 quillon: [INFO] eRRoR",
+        "t1 quillon: [INFO] (Warn)",
+        "t1 quillon: [DEBUG] [INFO]",
+        "t1 debug-quillon: [INFO] bramble",
+        "t1 quillon: [NOTICE] warn",
+    ],
+)
+def test_embedded_log_level_is_never_missed(text: str) -> None:
+    assert _FINDER.find(text).has_embedded_log_level
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["t1 quillon: INFO bramble", "t1 quillon: [INFO bramble", "t1 quillon: ERROR"],
+)
+def test_broken_effective_log_level_is_never_missed(text: str) -> None:
+    assert _FINDER.find(text).has_no_log_level

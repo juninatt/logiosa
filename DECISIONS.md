@@ -56,7 +56,7 @@ run, whatever the filter lists or the flags.
 - **Static rules** are built into the tool and need no keyword. On every
   run the tool writes a summary of them to `static_rules.yaml`, next to
   `filtering_rules.yaml`. They find a log line without a log level, a log
-  line with a second log level, an interrupted log line, and incomplete
+  line with an embedded log level, an interrupted log line, and incomplete
   input (D-014). Each has a `critical` flag in `filtering_rules.yaml`;
   without it the rule is critical and the tool warns.
 - **Critical findings:** the log lines that a keyword in the `must_show`

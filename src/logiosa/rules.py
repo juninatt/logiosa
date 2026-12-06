@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 _KEYWORD_LISTS = ("must_show", "show", "ignore")
 _STATIC_RULES = (
     "no_log_level",
-    "second_log_level",
+    "embedded_log_level",
     "interrupted_log_line",
     "incomplete_input",
 )
@@ -86,13 +86,13 @@ class CriticalFlags:
 
     Attributes:
         no_log_level: The rule for log lines without a log level.
-        second_log_level: The rule for log lines with a second log level.
+        embedded_log_level: The rule for log lines with an embedded log level.
         interrupted_log_line: The rule for interrupted log lines.
         incomplete_input: The rule for input that cannot be read to the end.
     """
 
     no_log_level: bool
-    second_log_level: bool
+    embedded_log_level: bool
     interrupted_log_line: bool
     incomplete_input: bool
 
@@ -155,7 +155,7 @@ class _StaticRuleFile(_Strict):
 
 class _StaticRulesFile(_Strict):
     no_log_level: _StaticRuleFile | None = None
-    second_log_level: _StaticRuleFile | None = None
+    embedded_log_level: _StaticRuleFile | None = None
     interrupted_log_line: _StaticRuleFile | None = None
     incomplete_input: _StaticRuleFile | None = None
 

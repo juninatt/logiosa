@@ -52,19 +52,19 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   Zip archives are read too, and byte-identical files are read once
   (`src/logiosa/io.py`). A file that cannot be read to the end is
   incomplete input, a static finding (D-014).
-- **Log level:** the effective_level, the log line's own log level, stands
+- **Log level:** the effective log level, the log line's own log level, stands
   in square brackets directly after the first `: ` on the log line. Only
   the values in the `accepted_log_levels` list, such as ERROR, WARN, INFO
-  and DEBUG, are effective_levels; any other value there means the log
+  and DEBUG, are effective log levels; any other value there means the log
   line has no log level. The rule that
-  finds the effective_level lives in `filtering_rules.yaml`, apart from the
+  finds the effective log level lives in `filtering_rules.yaml`, apart from the
   filter lists.
 - **Log level filtering:** the `show_log_levels` list selects which
-  effective_levels are shown; an empty list selects none. It works
+  effective log levels are shown; an empty list selects none. It works
   independently of the keyword lists: a log line it selects is shown even
   when `ignore` matches it.
 - **Keyword lists**, matched anywhere on the log line except the
-  effective_level. Each list has its own setting for letter case;
+  effective log level. Each list has its own setting for letter case;
   without it the list is case-sensitive and the tool warns.
   `accepted_log_levels` and `show_log_levels` are always case-sensitive.
   - `must_show`: the log line is a critical finding and is always shown;
@@ -80,8 +80,8 @@ Critical findings and static findings are shown **always**.
 - The **static rules** are built into the tool, which writes a summary of
   them to `static_rules.yaml`, next to `filtering_rules.yaml`, on every
   run. They find a log line without a log level; a log line that contains
-  a value from `accepted_log_levels` anywhere except in its
-  effective_level, in any letter case and also inside another word; an
+  a value from `accepted_log_levels` as a whole word, in any letter case,
+  anywhere except in the brackets where the effective log level belongs; an
   interrupted log line; and incomplete input.
 - Each static rule has a `critical` flag in `filtering_rules.yaml`. When
   it is missing, the rule is critical and the tool warns.
