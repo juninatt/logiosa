@@ -226,3 +226,42 @@ def test_file_that_fails_while_read_is_incomplete_input(
         "  a.log:1  the file could not be read: Input/output error; log lines "
         "after line 1 could not be read",
     ]
+
+
+# The time period
+
+
+def test_time_period_reads_only_the_log_lines_inside_it(folder: Path) -> None:
+    lines = _scan("a.log", "--from", "08:00:03", "--to", "08:00:05")
+
+    shown = [line for line in lines if line.startswith("  a.log:")]
+    assert [line.split()[0] for line in shown] == ["a.log:3", "a.log:4", "a.log:5"]
+    assert lines[-2:] == [
+        "Read 7 log lines from 1 file: 0 critical findings, 1 static finding, "
+        "1 finding, 1 selected by show_log_levels.",
+        "Outside the time period --from 08:00:03 --to 08:00:05: 2 critical "
+        "findings, 0 static findings, 2 other log lines.",
+    ]
+
+
+def test_without_a_time_period_nothing_is_outside(folder: Path) -> None:
+    lines = _scan("a.log")
+
+    assert not any(line.startswith("Outside the time period") for line in lines)
+
+
+@pytest.mark.parametrize(
+    ("args", "problem"),
+    [
+        (["--from", "8.00"], "--from 8.00: is not a clock time; write it as 08:00"),
+        (["--to", "25:00"], "--to 25:00: there is no such time of day"),
+        (["--from", "10:00", "--to", "09:00"], "--from 10:00 is later than --to"),
+    ],
+)
+def test_time_period_that_cannot_be_used_stops(
+    folder: Path, args: list[str], problem: str
+) -> None:
+    result = runner.invoke(app, ["scan", "a.log", *args])
+
+    assert result.exit_code == 2
+    assert problem in result.output

@@ -289,3 +289,65 @@ def test_lo_scan_writes_every_critical_and_static_finding(
     for number, line in enumerate(lines[:-1], start=1):
         assert f"  a.log:{number}  {line}" in output
     assert f"  a.log:7  {lines[-1]}" not in output
+
+
+# The time period, the only exception: log lines outside it are counted
+
+
+def _scan_period(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lines: list[str], *period: str
+) -> list[str]:
+    (tmp_path / "filtering_rules.yaml").write_text(RULES, encoding="utf-8")
+    (tmp_path / "a.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(app, ["scan", "a.log", *period])
+    assert result.exit_code == 0, result.output
+    return result.output.splitlines()
+
+
+@pytest.mark.parametrize(
+    "period",
+    [
+        ("--from", "08:00"),
+        ("--to", "07:00"),
+        ("--from", "23:59:59.999999"),
+        ("--to", "00:00:00.000000"),
+    ],
+)
+@pytest.mark.parametrize(
+    "line",
+    ["quillon: [INFO] overheated", "2026-01-01T25:00:00 quillon: [INFO] bramble"],
+    ids=["no timestamp", "timestamp that cannot be read"],
+)
+def test_log_line_without_a_readable_timestamp_is_never_outside_the_period(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, period: tuple[str, str], line: str
+) -> None:
+    output = _scan_period(tmp_path, monkeypatch, [line], *period)
+
+    assert f"  a.log:1  {line}" in output
+    assert output[-1].endswith(
+        ": 0 critical findings, 0 static findings, 0 other log lines."
+    )
+
+
+def test_critical_and_static_findings_outside_the_period_are_always_counted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lines = [
+        "2026-01-01T07:00:00 quillon: [INFO] overheated",
+        "2026-01-01T07:00:01 quillon: [NOTICE] bramble",
+        "2026-01-01T07:00:02 quillon: [INFO] bramble",
+    ]
+    critical = RULES.replace(
+        "invalid_log_level: {critical: true}", "invalid_log_level: {critical: false}"
+    )
+    (tmp_path / "rules.yaml").write_text(critical, encoding="utf-8")
+
+    output = _scan_period(
+        tmp_path, monkeypatch, lines, "--from", "08:00", "--rules", "rules.yaml"
+    )
+
+    assert output[-1] == (
+        "Outside the time period --from 08:00: 1 critical finding, "
+        "1 static finding, 1 other log line."
+    )

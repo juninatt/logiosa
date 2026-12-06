@@ -60,13 +60,22 @@ lo scan logs\*.log.gz
 lo scan logs\ --rules C:\rules\filtering_rules.yaml
 ```
 
+To read only the log lines of a time period, give clock times in UTC with
+`--from` and `--to`, or one of them. Both ends are included, and
+`--to 09:30` includes all of 09:30:
+
+```
+lo scan logs\*.log.gz --from 08:00 --to 09:30
+```
+
 The output starts with any input that could not be read to the end, the
 warnings about `filtering_rules.yaml` and any skipped duplicate files. Then
 come the shown log lines in four groups: critical findings, static
 findings, findings, and log lines selected only by `show_log_levels`. Each
 log line shows its file and line number, what matched it and any conflict
 with `ignore`. Every run also writes `static_rules.yaml` next to
-`filtering_rules.yaml`.
+`filtering_rules.yaml`. With a time period, the summary also counts the
+critical findings, static findings and other log lines outside it.
 
 ## Development
 

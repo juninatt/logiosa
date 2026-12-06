@@ -88,6 +88,11 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   `src/logiosa/report.py`). `static_rules.yaml` is written next to
   `filtering_rules.yaml` on every run (`src/logiosa/static_rules.py`).
   Incomplete input has no `critical` flag: it is always written first.
+- **Time period:** `lo scan --from 08:00 --to 09:30` reads only the log
+  lines whose time of day in UTC lies inside it; both ends are included,
+  and `--to` covers the whole of the last unit written
+  (`src/logiosa/period.py`). The summary counts the critical findings,
+  static findings and other log lines outside it (D-017).
 
 ## 5. Critical findings and static findings (D-015)
 
@@ -113,7 +118,10 @@ Critical findings and static findings are shown **always**.
 - **Static findings** are the log lines found by a static rule without
   the flag.
 - Nothing can hide them: no filter list and no flag typed on the command
-  line.
+  line. The only exception is the time period (`--from`, `--to`), which
+  decides which log lines are read; the summary always counts the
+  critical findings and static findings outside it (D-017). A log line
+  without a readable timestamp is never outside it.
 - When a filter list or a flag would have hidden one, it is shown anyway
   and the report states the conflict and which list or flag caused it.
   The same holds when `show_log_levels` shows a log line that `ignore`

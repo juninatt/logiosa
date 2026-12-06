@@ -1,7 +1,7 @@
 """Command-line entry point.
 
 ``lo scan`` reads log files with the filter lists in filtering_rules.yaml
-and writes the shown log lines.
+and writes the shown log lines, optionally only those in a time period.
 """
 
 from pathlib import Path
@@ -11,6 +11,7 @@ import typer
 
 from logiosa import __version__
 from logiosa.io import InputError
+from logiosa.period import PeriodError, time_period
 from logiosa.report import render
 from logiosa.rules import RulesError, load_filtering_rules
 from logiosa.scan import scan
@@ -73,22 +74,43 @@ def scan_command(
             dir_okay=False,
         ),
     ] = None,
+    start: Annotated[
+        str | None,
+        typer.Option(
+            "--from",
+            help="Read only log lines at or after this clock time in UTC, "
+            "such as 08:00, 08:00:30 or 08:00:30.250000.",
+            show_default=False,
+        ),
+    ] = None,
+    end: Annotated[
+        str | None,
+        typer.Option(
+            "--to",
+            help="Read only log lines up to the end of this clock time in UTC; "
+            "09:30 includes all of 09:30.",
+            show_default=False,
+        ),
+    ] = None,
 ) -> None:
     """Show the important log lines, sorted into groups.
 
     Args:
         inputs: Log files, directories and wildcard patterns.
         rules: The filter lists to use.
+        start: The clock time after ``--from``.
+        end: The clock time after ``--to``.
 
     Raises:
-        typer.Exit: With code 2 when filtering_rules.yaml or the input
-            cannot be used.
+        typer.Exit: With code 2 when filtering_rules.yaml, the input or the
+            time period cannot be used.
     """
     rules_path = (rules or Path(RULES_FILE)).resolve()
     try:
+        period = time_period(start, end)
         loaded = load_filtering_rules(rules_path)
-        result = scan(inputs, loaded.rules)
-    except (RulesError, InputError) as error:
+        result = scan(inputs, loaded.rules, period)
+    except (PeriodError, RulesError, InputError) as error:
         typer.echo(f"logiosa: {error}", err=True)
         raise typer.Exit(2) from error
 
