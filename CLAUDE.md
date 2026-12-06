@@ -55,18 +55,20 @@ docstrings, all Markdown files, commit messages, CLI help and output.
 - **Log level:** the effective log level, the log line's own log level, stands
   in square brackets directly after the first `: ` on the log line. Only
   the values in the `accepted_log_levels` list, such as ERROR, WARN, INFO
-  and DEBUG, are effective log levels; any other value there means the log
-  line has no log level. The rule that
-  finds the effective log level lives in `filtering_rules.yaml`, apart from the
-  filter lists.
+  and DEBUG, are effective log levels. A log line without `: ` takes the
+  first brackets with an accepted value. The rule that finds the effective
+  log level lives in `filtering_rules.yaml`, apart from the filter lists.
 - **Log level filtering:** the `show_log_levels` list selects which
   effective log levels are shown; an empty list selects none. It works
   independently of the keyword lists: a log line it selects is shown even
-  when `ignore` matches it.
-- **Keyword lists**, matched anywhere on the log line except the
-  effective log level. Each list has its own setting for letter case;
-  without it the list is case-sensitive and the tool warns.
-  `accepted_log_levels` and `show_log_levels` are always case-sensitive.
+  when `ignore` matches it, and the conflict is stated.
+- **Keyword lists**, matched anywhere on the log line except a found
+  effective log level. Each list has a `case_sensitive` setting (missing:
+  case-sensitive, with a warning) and a `match_part_of_words` setting
+  (missing: off, so whole words only). `accepted_log_levels` and
+  `show_log_levels` are always case-sensitive.
+- **Every shown log line** states each list and static rule that matched
+  it, with the value (`src/logiosa/filtering.py`).
   - `must_show`: the log line is a critical finding and is always shown;
   - `show`: the log line is a finding and is shown unless `ignore` matches
     it;
@@ -79,7 +81,11 @@ Critical findings and static findings are shown **always**.
 
 - The **static rules** are built into the tool, which writes a summary of
   them to `static_rules.yaml`, next to `filtering_rules.yaml`, on every
-  run. They find a log line without a log level; a log line that contains
+  run. They find an invalid log level (an attempt at a log level where the
+  effective log level belongs, such as `[NOTICE]`, `[error]`, `INFO` or
+  `NOTICE` without brackets); a missing log level (no effective log level
+  and nothing that looks like one, such as `quillon: ready`); a log line
+  that contains
   a value from `accepted_log_levels` as a whole word, in any letter case,
   anywhere except in the brackets where the effective log level belongs; an
   interrupted log line; and incomplete input.
@@ -94,6 +100,8 @@ Critical findings and static findings are shown **always**.
   line.
 - When a filter list or a flag would have hidden one, it is shown anyway
   and the report states the conflict and which list or flag caused it.
+  The same holds when `show_log_levels` shows a log line that `ignore`
+  matches.
 - Every mechanism that selects or hides log lines must be checked against
   this rule, and gets a case in `tests/test_always_shown.py`, which
   runs in CI.

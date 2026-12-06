@@ -1,7 +1,8 @@
 """Reading the filter lists from filtering_rules.yaml.
 
 The file holds three keyword lists, ``must_show``, ``show`` and ``ignore``,
-each with its own ``case_sensitive`` setting; the ``accepted_log_levels``
+each with its own ``case_sensitive`` and ``match_part_of_words`` settings;
+the ``accepted_log_levels``
 and ``show_log_levels`` lists; a ``critical`` flag for each static rule;
 and, kept apart, the ``effective_level`` rule that finds the log line's own
 log level. A keyword list entry is a single keyword or a group of keywords
@@ -12,7 +13,8 @@ Mistakes in the file stop the run with a message that says what is wrong and
 where. A misspelled name must never make a list or a setting disappear
 quietly, because a missing ``must_show`` list would hide critical findings.
 A missing ``case_sensitive`` setting is not a mistake: the list is
-case-sensitive and a warning says so. A missing ``critical`` flag is not a
+case-sensitive and a warning says so. A missing ``match_part_of_words``
+setting is off, without a warning. A missing ``critical`` flag is not a
 mistake either: the static rule is critical and a warning says so.
 """
 
@@ -25,7 +27,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 
 _KEYWORD_LISTS = ("must_show", "show", "ignore")
 _STATIC_RULES = (
-    "no_log_level",
+    "missing_log_level",
+    "invalid_log_level",
     "embedded_log_level",
     "interrupted_log_line",
     "incomplete_input",
@@ -54,11 +57,14 @@ class KeywordList:
         keywords: Every keyword of the list, in the order of the file.
         case_sensitive: True when a keyword only matches the same letter
             case.
+        match_part_of_words: True when a keyword also matches as part of
+            another word, such as ``warn`` in ``warning``.
     """
 
     name: str
     keywords: tuple[str, ...]
     case_sensitive: bool
+    match_part_of_words: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,13 +91,17 @@ class CriticalFlags:
     findings. Both are always shown.
 
     Attributes:
-        no_log_level: The rule for log lines without a log level.
+        missing_log_level: The rule for log lines where nothing stands
+            where the effective log level belongs.
+        invalid_log_level: The rule for log lines where something other
+            than an accepted log level stands there.
         embedded_log_level: The rule for log lines with an embedded log level.
         interrupted_log_line: The rule for interrupted log lines.
         incomplete_input: The rule for input that cannot be read to the end.
     """
 
-    no_log_level: bool
+    missing_log_level: bool
+    invalid_log_level: bool
     embedded_log_level: bool
     interrupted_log_line: bool
     incomplete_input: bool
@@ -141,6 +151,7 @@ class _Strict(BaseModel):
 
 class _KeywordListFile(_Strict):
     case_sensitive: bool | None = None
+    match_part_of_words: bool = False
     keywords: list[Any]
 
 
@@ -154,7 +165,8 @@ class _StaticRuleFile(_Strict):
 
 
 class _StaticRulesFile(_Strict):
-    no_log_level: _StaticRuleFile | None = None
+    missing_log_level: _StaticRuleFile | None = None
+    invalid_log_level: _StaticRuleFile | None = None
     embedded_log_level: _StaticRuleFile | None = None
     interrupted_log_line: _StaticRuleFile | None = None
     incomplete_input: _StaticRuleFile | None = None
@@ -279,7 +291,9 @@ def _keyword_list(name: str, parsed: _KeywordListFile) -> KeywordList:
     for entry in parsed.keywords:
         keywords.extend(entry if isinstance(entry, list) else [entry])
     case_sensitive = True if parsed.case_sensitive is None else parsed.case_sensitive
-    return KeywordList(name, tuple(keywords), case_sensitive)
+    return KeywordList(
+        name, tuple(keywords), case_sensitive, parsed.match_part_of_words
+    )
 
 
 def _describe(error: Any) -> str:
@@ -328,7 +342,7 @@ def _expected_section(where: str, loc: tuple[object, ...]) -> str:
     if loc == ("static_rules",):
         return (
             f"{where}: must have the static rules under it, for example "
-            f"{where}: {{no_log_level: {{critical: true}}}}"
+            f"{where}: {{missing_log_level: {{critical: true}}}}"
         )
     if loc[0] == "static_rules":
         return f"{where}: write it as {{critical: true}} or {{critical: false}}"
@@ -343,7 +357,7 @@ def _allowed_names(loc: tuple[object, ...]) -> str:
     if len(loc) <= 1:
         return ", ".join(_TOP_LEVEL_NAMES)
     if loc[0] in _KEYWORD_LISTS:
-        return "case_sensitive, keywords"
+        return "case_sensitive, match_part_of_words, keywords"
     if loc[0] == "static_rules":
         return ", ".join(_STATIC_RULES) if len(loc) == 2 else "critical"
     return "after, brackets"

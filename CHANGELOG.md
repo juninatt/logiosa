@@ -25,13 +25,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ignore` keyword lists, each with its own `case_sensitive` setting and with
   groups of keywords in square brackets; the `accepted_log_levels` and
   `show_log_levels` lists; a `critical` flag for each static rule; and the
-  rule that finds the effective log level. Every mistake in the file is
+  rule that finds the effective log level. Each keyword list can also match
+  keywords as part of other words with `match_part_of_words`. Every mistake in the file is
   named and stops the run; a missing `case_sensitive` setting or `critical`
   flag gives a warning, and a static rule without the flag is critical.
-- The effective log level of every log line is found, and two static rules
-  find log lines without a log level and log lines with an embedded log level
-  as a whole word in any letter case, outside the brackets where the
-  effective log level belongs.
+- The effective log level of every log line is found. Static rules find log
+  lines with a missing log level, with an invalid log level, and with an
+  embedded log level as a whole word in any letter case, outside the
+  brackets where the effective log level belongs.
+- Each log line is decided shown or hidden by the filter lists and the
+  static rules, with every match and every conflict with `ignore` stated.
+  Critical findings and static findings are always shown.
 
 ### Changed
 

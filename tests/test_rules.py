@@ -19,6 +19,7 @@ must_show:
     - TimeOut
 show:
   case_sensitive: false
+  match_part_of_words: true
   keywords: [out, critical, unknown, fault, broken]
 ignore:
   case_sensitive: true
@@ -26,7 +27,8 @@ ignore:
 accepted_log_levels: [DEBUG, INFO, WARN, ERROR]
 show_log_levels: [WARN, ERROR]
 static_rules:
-  no_log_level: {critical: true}
+  missing_log_level: {critical: true}
+  invalid_log_level: {critical: true}
   embedded_log_level: {critical: false}
   interrupted_log_line: {critical: true}
   incomplete_input: {critical: true}
@@ -61,13 +63,18 @@ def test_reads_every_list_and_the_effective_level_rule(tmp_path: Path) -> None:
         case_sensitive=True,
     )
     assert rules.show == KeywordList(
-        "show", ("out", "critical", "unknown", "fault", "broken"), False
+        "show",
+        ("out", "critical", "unknown", "fault", "broken"),
+        case_sensitive=False,
+        match_part_of_words=True,
     )
+    assert rules.must_show.match_part_of_words is False
     assert rules.ignore == KeywordList("ignore", ("StackTrace",), True)
     assert rules.accepted_log_levels == ("DEBUG", "INFO", "WARN", "ERROR")
     assert rules.show_log_levels == ("WARN", "ERROR")
     assert rules.critical == CriticalFlags(
-        no_log_level=True,
+        missing_log_level=True,
+        invalid_log_level=True,
         embedded_log_level=False,
         interrupted_log_line=True,
         incomplete_input=True,
@@ -120,7 +127,7 @@ def test_misspelled_setting_inside_a_list_is_named(tmp_path: Path) -> None:
     message = _load_error(tmp_path, text)
 
     assert "must_show > case_sensitve: unknown name" in message
-    assert "case_sensitive, keywords" in message
+    assert "case_sensitive, match_part_of_words, keywords" in message
 
 
 def test_keyword_that_yaml_reads_as_a_number_must_be_quoted(tmp_path: Path) -> None:
@@ -143,6 +150,14 @@ def test_empty_keyword_is_refused(tmp_path: Path) -> None:
     text = VALID.replace("keywords: [StackTrace]", "keywords: ['']")
 
     assert "ignore > keywords > entry 1: a keyword must not be empty" in _load_error(
+        tmp_path, text
+    )
+
+
+def test_match_part_of_words_must_be_true_or_false(tmp_path: Path) -> None:
+    text = VALID.replace("match_part_of_words: true", "match_part_of_words: yes!")
+
+    assert "show > match_part_of_words: must be true or false" in _load_error(
         tmp_path, text
     )
 
@@ -249,8 +264,8 @@ def test_every_mistake_is_reported_at_once(tmp_path: Path) -> None:
             "embedded_log_level: {critical: false}",
             "embedded_log_levle: {critical: false}",
             "static_rules > embedded_log_levle: unknown name; the allowed names "
-            "here are no_log_level, embedded_log_level, interrupted_log_line, "
-            "incomplete_input",
+            "here are missing_log_level, invalid_log_level, embedded_log_level, "
+            "interrupted_log_line, incomplete_input",
         ),
         (
             "embedded_log_level: {critical: false}",
@@ -271,20 +286,21 @@ def test_every_mistake_is_reported_at_once(tmp_path: Path) -> None:
             "show > keyword: unknown name",
         ),
         (
-            "show:\n  case_sensitive: false\n  keywords: [out, critical, unknown, "
-            "fault, broken]",
+            "show:\n  case_sensitive: false\n  match_part_of_words: true\n"
+            "  keywords: [out, critical, unknown, fault, broken]",
             "show: [out]",
             "show: must have case_sensitive and keywords under it, for example "
             "show: {case_sensitive: true, keywords: [a, b]}",
         ),
         (
-            "static_rules:\n  no_log_level: {critical: true}\n"
+            "static_rules:\n  missing_log_level: {critical: true}\n"
+            "  invalid_log_level: {critical: true}\n"
             "  embedded_log_level: {critical: false}\n"
             "  interrupted_log_line: {critical: true}\n"
             "  incomplete_input: {critical: true}",
-            "static_rules: [no_log_level]",
+            "static_rules: [missing_log_level]",
             "static_rules: must have the static rules under it, for example "
-            "static_rules: {no_log_level: {critical: true}}",
+            "static_rules: {missing_log_level: {critical: true}}",
         ),
         (
             'effective_level:\n  after: ": "\n  brackets: "[]"',
@@ -340,20 +356,20 @@ def test_missing_static_rules_section_makes_every_rule_critical(
 
     loaded = load_filtering_rules(_write(tmp_path, text))
 
-    assert loaded.rules.critical == CriticalFlags(True, True, True, True)
-    assert len(loaded.warnings) == 4
+    assert loaded.rules.critical == CriticalFlags(True, True, True, True, True)
+    assert len(loaded.warnings) == 5
 
 
 def test_empty_static_rules_section_makes_every_rule_critical(
     tmp_path: Path,
 ) -> None:
-    start = VALID.index("  no_log_level:")
+    start = VALID.index("  missing_log_level:")
     text = VALID[:start] + VALID[VALID.index("\n# Finds") :]
 
     loaded = load_filtering_rules(_write(tmp_path, text))
 
-    assert loaded.rules.critical == CriticalFlags(True, True, True, True)
-    assert len(loaded.warnings) == 4
+    assert loaded.rules.critical == CriticalFlags(True, True, True, True, True)
+    assert len(loaded.warnings) == 5
 
 
 def test_show_log_levels_may_hold_a_value_that_is_not_accepted(

@@ -55,8 +55,8 @@ run, whatever the filter lists or the flags.
 
 - **Static rules** are built into the tool and need no keyword. On every
   run the tool writes a summary of them to `static_rules.yaml`, next to
-  `filtering_rules.yaml`. They find a log line without a log level, a log
-  line with an embedded log level, an interrupted log line, and incomplete
+  `filtering_rules.yaml`. They find a log line with a missing log level, a
+  log line with an invalid log level, a log line with an embedded log level, an interrupted log line, and incomplete
   input (D-014). Each has a `critical` flag in `filtering_rules.yaml`;
   without it the rule is critical and the tool warns.
 - **Critical findings:** the log lines that a keyword in the `must_show`
@@ -102,3 +102,9 @@ rule's log lines among the critical findings, with critical as the default
 when the flag is missing, so nothing new is presented as less serious by
 mistake. The values that count as log levels moved into the
 `accepted_log_levels` list, and `log_levels` became `show_log_levels`.
+
+**Changed (2026-12-06):** a conflict is now also stated when
+`show_log_levels` shows a log line that `ignore` matches, not only for
+critical findings and static findings. The rule for log lines without a log
+level was split into a missing and an invalid log level, each with its own
+`critical` flag.
