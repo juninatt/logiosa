@@ -3,7 +3,13 @@ from dataclasses import replace
 import pytest
 
 from logiosa.filtering import Decision, LogLineFilter, Match
-from logiosa.rules import CriticalFlags, EffectiveLevelRule, FilteringRules, KeywordList
+from logiosa.rules import (
+    CriticalFlags,
+    EffectiveLevelRule,
+    FilteringRules,
+    KeywordList,
+    TimestampRule,
+)
 
 RULES = FilteringRules(
     must_show=KeywordList("must_show", ("TimeOut",), case_sensitive=True),
@@ -15,9 +21,11 @@ RULES = FilteringRules(
         missing_log_level=True,
         invalid_log_level=True,
         embedded_log_level=False,
+        invalid_timestamp=False,
         interrupted_log_line=True,
     ),
     effective_level=EffectiveLevelRule(": ", "[", "]"),
+    timestamp=TimestampRule(1),
 )
 
 
@@ -35,14 +43,14 @@ def _keywords(
 
 
 def test_log_line_that_nothing_selects_is_hidden() -> None:
-    decision = _decide("t1 quillon: [INFO] ready")
+    decision = _decide("2026-01-01T08:00:01 quillon: [INFO] ready")
 
     assert not decision.shown
     assert decision.matches == ()
 
 
 def test_must_show_makes_a_critical_finding() -> None:
-    decision = _decide("t1 quillon: [INFO] TimeOut")
+    decision = _decide("2026-01-01T08:00:01 quillon: [INFO] TimeOut")
 
     assert decision.shown
     assert decision.critical
@@ -50,7 +58,7 @@ def test_must_show_makes_a_critical_finding() -> None:
 
 
 def test_show_makes_a_finding_whatever_the_log_level() -> None:
-    decision = _decide("t1 quillon: [DEBUG] timeout")
+    decision = _decide("2026-01-01T08:00:01 quillon: [DEBUG] timeout")
 
     assert decision.shown
     assert not decision.critical
@@ -58,7 +66,7 @@ def test_show_makes_a_finding_whatever_the_log_level() -> None:
 
 
 def test_ignore_hides_a_finding() -> None:
-    decision = _decide("t1 quillon: [DEBUG] timeout in bramble")
+    decision = _decide("2026-01-01T08:00:01 quillon: [DEBUG] timeout in bramble")
 
     assert not decision.shown
     assert decision.ignored == (Match("ignore", "bramble"),)
@@ -66,14 +74,14 @@ def test_ignore_hides_a_finding() -> None:
 
 
 def test_show_log_levels_selects_by_effective_log_level() -> None:
-    decision = _decide("t1 quillon: [WARN] ready")
+    decision = _decide("2026-01-01T08:00:01 quillon: [WARN] ready")
 
     assert decision.shown
     assert decision.matches == (Match("show_log_levels", "WARN"),)
 
 
 def test_show_log_levels_wins_over_ignore_and_states_the_conflict() -> None:
-    decision = _decide("t1 quillon: [WARN] bramble ready")
+    decision = _decide("2026-01-01T08:00:01 quillon: [WARN] bramble ready")
 
     assert decision.shown
     assert decision.conflicts == (Match("ignore", "bramble"),)
@@ -82,17 +90,19 @@ def test_show_log_levels_wins_over_ignore_and_states_the_conflict() -> None:
 def test_empty_show_log_levels_selects_nothing() -> None:
     rules = replace(RULES, show_log_levels=())
 
-    assert not _decide("t1 quillon: [WARN] ready", rules).shown
+    assert not _decide("2026-01-01T08:00:01 quillon: [WARN] ready", rules).shown
 
 
 def test_show_log_levels_compares_exactly() -> None:
     rules = replace(RULES, show_log_levels=("warn",))
 
-    assert not _decide("t1 quillon: [WARN] ready", rules).shown
+    assert not _decide("2026-01-01T08:00:01 quillon: [WARN] ready", rules).shown
 
 
 def test_every_match_is_stated() -> None:
-    decision = _decide("t1 quillon: [WARN] TimeOut, timeout, error and Error")
+    decision = _decide(
+        "2026-01-01T08:00:01 quillon: [WARN] TimeOut, timeout, error and Error"
+    )
 
     assert decision.matches == (
         Match("must_show", "TimeOut"),
@@ -107,7 +117,7 @@ def test_every_match_is_stated() -> None:
 
 
 def test_log_line_without_a_log_level_is_shown_with_its_value() -> None:
-    decision = _decide("t1 quillon: [NOTICE] ready")
+    decision = _decide("2026-01-01T08:00:01 quillon: [NOTICE] ready")
 
     assert decision.shown
     assert decision.critical
@@ -115,7 +125,7 @@ def test_log_line_without_a_log_level_is_shown_with_its_value() -> None:
 
 
 def test_static_rule_without_the_critical_flag_is_shown_but_not_critical() -> None:
-    decision = _decide("t1 quillon: [INFO] retry after error")
+    decision = _decide("2026-01-01T08:00:01 quillon: [INFO] retry after error")
 
     assert decision.shown
     assert not decision.critical
@@ -125,11 +135,27 @@ def test_static_rule_without_the_critical_flag_is_shown_but_not_critical() -> No
 def test_static_rule_with_the_critical_flag_makes_a_critical_finding() -> None:
     rules = replace(RULES, critical=replace(RULES.critical, embedded_log_level=True))
 
-    assert _decide("t1 quillon: [INFO] retry after error", rules).critical
+    assert _decide(
+        "2026-01-01T08:00:01 quillon: [INFO] retry after error", rules
+    ).critical
+
+
+def test_log_line_without_a_readable_timestamp_is_shown_with_the_word() -> None:
+    decision = _decide("2026-01-01T25:00:00 quillon: [INFO] ready")
+
+    assert decision.shown
+    assert not decision.critical
+    assert decision.matches == (Match("invalid_timestamp", "2026-01-01T25:00:00"),)
+
+
+def test_invalid_timestamp_with_the_critical_flag_makes_a_critical_finding() -> None:
+    rules = replace(RULES, critical=replace(RULES.critical, invalid_timestamp=True))
+
+    assert _decide("quillon: [INFO] ready", rules).critical
 
 
 def test_error_is_not_a_critical_finding_by_itself() -> None:
-    decision = _decide("t1 quillon: [ERROR] ready")
+    decision = _decide("2026-01-01T08:00:01 quillon: [ERROR] ready")
 
     assert not decision.critical
     assert not decision.shown
@@ -141,12 +167,12 @@ def test_error_is_not_a_critical_finding_by_itself() -> None:
 @pytest.mark.parametrize(
     ("text", "shown"),
     [
-        ("t1 quillon: [INFO] timeout", True),
-        ("t1 quillon: [INFO] (timeout)", True),
-        ("t1 quillon: [INFO] timeouts", False),
-        ("t1 quillon: [INFO] Timeout", False),
-        ("t1 quillon: [INFO] at [slot 4]", True),
-        ("t1 quillon: [INFO] at x[slot 4]y", True),
+        ("2026-01-01T08:00:01 quillon: [INFO] timeout", True),
+        ("2026-01-01T08:00:01 quillon: [INFO] (timeout)", True),
+        ("2026-01-01T08:00:01 quillon: [INFO] timeouts", False),
+        ("2026-01-01T08:00:01 quillon: [INFO] Timeout", False),
+        ("2026-01-01T08:00:01 quillon: [INFO] at [slot 4]", True),
+        ("2026-01-01T08:00:01 quillon: [INFO] at x[slot 4]y", True),
     ],
 )
 def test_keywords_match_whole_words_with_the_same_letter_case(
@@ -158,7 +184,7 @@ def test_keywords_match_whole_words_with_the_same_letter_case(
 def test_case_sensitive_false_matches_any_letter_case() -> None:
     rules = replace(RULES, show=_keywords("show", "timeout", case=False))
 
-    decision = _decide("t1 quillon: [INFO] TIMEOUT", rules)
+    decision = _decide("2026-01-01T08:00:01 quillon: [INFO] TIMEOUT", rules)
 
     assert decision.matches == (Match("show", "timeout"),)
 
@@ -166,23 +192,25 @@ def test_case_sensitive_false_matches_any_letter_case() -> None:
 def test_match_part_of_words_matches_inside_another_word() -> None:
     rules = replace(RULES, show=_keywords("show", "warn", part=True))
 
-    assert _decide("t1 quillon: [INFO] a warning", rules).shown
+    assert _decide("2026-01-01T08:00:01 quillon: [INFO] a warning", rules).shown
 
 
 def test_match_part_of_words_on_ignore_hides_more() -> None:
     rules = replace(RULES, ignore=_keywords("ignore", "bramb", part=True))
 
-    assert not _decide("t1 quillon: [INFO] timeout in bramble", rules).shown
+    assert not _decide(
+        "2026-01-01T08:00:01 quillon: [INFO] timeout in bramble", rules
+    ).shown
 
 
 def test_keywords_do_not_match_in_a_found_effective_log_level() -> None:
     rules = replace(RULES, show=_keywords("show", "INFO"))
 
-    assert not _decide("t1 quillon: [INFO] ready", rules).shown
+    assert not _decide("2026-01-01T08:00:01 quillon: [INFO] ready", rules).shown
 
 
 def test_keywords_match_in_a_broken_effective_log_level() -> None:
-    decision = _decide("t1 quillon: TimeOut ready")
+    decision = _decide("2026-01-01T08:00:01 quillon: TimeOut ready")
 
     assert decision.critical
     assert Match("must_show", "TimeOut") in decision.matches
@@ -191,7 +219,7 @@ def test_keywords_match_in_a_broken_effective_log_level() -> None:
 def test_every_keyword_of_a_list_that_matches_is_stated() -> None:
     rules = replace(RULES, show=_keywords("show", "time", "out", part=True))
 
-    decision = _decide("t1 quillon: [INFO] timeout", rules)
+    decision = _decide("2026-01-01T08:00:01 quillon: [INFO] timeout", rules)
 
     assert decision.matches == (Match("show", "time"), Match("show", "out"))
 
@@ -204,11 +232,15 @@ def test_empty_keyword_lists_match_nothing() -> None:
         ignore=_keywords("ignore"),
     )
 
-    assert not _decide("t1 quillon: [INFO] TimeOut timeout", rules).shown
+    assert not _decide(
+        "2026-01-01T08:00:01 quillon: [INFO] TimeOut timeout", rules
+    ).shown
 
 
 def test_case_sensitive_false_still_needs_the_keyword() -> None:
     rules = replace(RULES, show=_keywords("show", "timeout", case=False))
 
-    assert not _decide("t1 quillon: [INFO] TIMEOUTS ready", rules).shown
-    assert not _decide("t1 quillon: [INFO] ready", rules).shown
+    assert not _decide(
+        "2026-01-01T08:00:01 quillon: [INFO] TIMEOUTS ready", rules
+    ).shown
+    assert not _decide("2026-01-01T08:00:01 quillon: [INFO] ready", rules).shown

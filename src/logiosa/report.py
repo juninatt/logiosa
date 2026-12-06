@@ -4,12 +4,14 @@ The order is fixed:
 incomplete input, warnings from filtering_rules.yaml, skipped files, the
 four groups of shown log lines, and a summary. Every group is written, also
 when it is empty, so an empty group is never mistaken for a missing one.
+With a time period, the summary always states how many critical findings,
+static findings and other log lines lay outside it.
 """
 
 from collections.abc import Iterator, Sequence
 
 from logiosa.filtering import Match
-from logiosa.scan import Group, ScanResult, ShownLogLine
+from logiosa.scan import Group, OutsidePeriod, ScanResult, ShownLogLine
 
 
 def render(result: ScanResult, warnings: Sequence[str]) -> Iterator[str]:
@@ -46,6 +48,8 @@ def render(result: ScanResult, warnings: Sequence[str]) -> Iterator[str]:
             yield from _log_line(item)
         yield ""
     yield _summary(result)
+    if result.outside is not None:
+        yield _outside(result.outside)
 
 
 def _log_line(item: ShownLogLine) -> Iterator[str]:
@@ -78,6 +82,15 @@ def _summary(result: ScanResult) -> str:
         f"Read {_count(result.log_lines_read, 'log line')} from "
         f"{_count(result.files_read, 'file')}: {', '.join(counts)}."
     )
+
+
+def _outside(outside: OutsidePeriod) -> str:
+    counts = [
+        _count(outside.critical_findings, "critical finding"),
+        _count(outside.static_findings, "static finding"),
+        _count(outside.other_log_lines, "other log line"),
+    ]
+    return f"Outside the time period {outside.period.text}: {', '.join(counts)}."
 
 
 def _count(number: int, noun: str) -> str:

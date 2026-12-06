@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lines with a missing log level, with an invalid log level, and with an
   embedded log level as a whole word in any letter case, outside the
   brackets where the effective log level belongs.
+- The timestamp of every log line is read in UTC from the word that the
+  `timestamp` rule in `filtering_rules.yaml` names. The static rule
+  `invalid_timestamp` finds log lines whose timestamp is missing or cannot
+  be read.
+- `lo scan --from` and `--to` read only the log lines of a time period, given
+  as clock times in UTC. The summary counts the critical findings, static
+  findings and other log lines outside it.
 - Each log line is decided shown or hidden by the filter lists and the
   static rules, with every match and every conflict with `ignore` stated.
   Critical findings and static findings are always shown.

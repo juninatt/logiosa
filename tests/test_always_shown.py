@@ -18,6 +18,7 @@ from logiosa.rules import (
     FilteringRules,
     KeywordList,
     RulesError,
+    TimestampRule,
     load_filtering_rules,
 )
 
@@ -37,10 +38,13 @@ static_rules:
   missing_log_level: {critical: true}
   invalid_log_level: {critical: true}
   embedded_log_level: {critical: true}
+  invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
 effective_level:
   after: ": "
   brackets: "[]"
+timestamp:
+  word: 1
 """
 
 
@@ -116,12 +120,12 @@ _FINDER = LogLevelFinder(
 @pytest.mark.parametrize(
     "text",
     [
-        "t1 quillon: [NOTICE] bramble",
-        "t1 quillon: [error] bramble",
-        "t1 quillon: [ INFO] bramble",
-        "t1 quillon: bramble [INFO]",
-        "t1 quillon:[Info] bramble",
-        "t1 quillon: [INFO bramble",
+        "2026-01-01T08:00:01 quillon: [NOTICE] bramble",
+        "2026-01-01T08:00:01 quillon: [error] bramble",
+        "2026-01-01T08:00:01 quillon: [ INFO] bramble",
+        "2026-01-01T08:00:01 quillon: bramble [INFO]",
+        "2026-01-01T08:00:01 quillon:[Info] bramble",
+        "2026-01-01T08:00:01 quillon: [INFO bramble",
         "bramble",
         "",
     ],
@@ -133,12 +137,12 @@ def test_log_line_without_a_log_level_is_never_missed(text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        "t1 quillon: [INFO] ERROR",
-        "t1 quillon: [INFO] eRRoR",
-        "t1 quillon: [INFO] (Warn)",
-        "t1 quillon: [DEBUG] [INFO]",
-        "t1 debug-quillon: [INFO] bramble",
-        "t1 quillon: [NOTICE] warn",
+        "2026-01-01T08:00:01 quillon: [INFO] ERROR",
+        "2026-01-01T08:00:01 quillon: [INFO] eRRoR",
+        "2026-01-01T08:00:01 quillon: [INFO] (Warn)",
+        "2026-01-01T08:00:01 quillon: [DEBUG] [INFO]",
+        "2026-01-01T08:00:01 debug-quillon: [INFO] bramble",
+        "2026-01-01T08:00:01 quillon: [NOTICE] warn",
     ],
 )
 def test_embedded_log_level_is_never_missed(text: str) -> None:
@@ -147,7 +151,11 @@ def test_embedded_log_level_is_never_missed(text: str) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["t1 quillon: INFO bramble", "t1 quillon: [INFO bramble", "t1 quillon: ERROR"],
+    [
+        "2026-01-01T08:00:01 quillon: INFO bramble",
+        "2026-01-01T08:00:01 quillon: [INFO bramble",
+        "2026-01-01T08:00:01 quillon: ERROR",
+    ],
 )
 def test_broken_effective_log_level_is_never_missed(text: str) -> None:
     assert _FINDER.find(text).has_no_log_level
@@ -160,6 +168,7 @@ _QUIET = CriticalFlags(
     missing_log_level=False,
     invalid_log_level=False,
     embedded_log_level=False,
+    invalid_timestamp=False,
     interrupted_log_line=False,
 )
 
@@ -175,6 +184,7 @@ def _filter(ignore: KeywordList) -> LogLineFilter:
             show_log_levels=(),
             critical=_QUIET,
             effective_level=EffectiveLevelRule(": ", "[", "]"),
+            timestamp=TimestampRule(1),
         )
     )
 
@@ -190,9 +200,9 @@ _IGNORE_ALL = [
 @pytest.mark.parametrize(
     "text",
     [
-        "t1 quillon: [INFO] TimeOut",
-        "t1 quillon: TimeOut bramble",
-        "t1 quillon [INFO] TimeOut",
+        "2026-01-01T08:00:01 quillon: [INFO] TimeOut",
+        "2026-01-01T08:00:01 quillon: TimeOut bramble",
+        "2026-01-01T08:00:01 quillon [INFO] TimeOut",
     ],
     ids=["after the effective log level", "broken effective log level", "no :"],
 )
@@ -208,15 +218,17 @@ def test_ignore_cannot_hide_a_critical_finding(ignore: KeywordList, text: str) -
 @pytest.mark.parametrize(
     "text",
     [
-        "t1 quillon: [] bramble",
-        "t1 quillon bramble",
-        "t1 quillon: [NOTICE] bramble",
-        "t1 quillon: INFO bramble",
-        "t1 quillon: NOTICE bramble",
-        "t1 quillon: ERROR: bramble",
-        "t1 quillon: bramble",
-        "t1 quillon [NOTICE] bramble",
-        "t1 quillon: [INFO] bramble error",
+        "2026-01-01T08:00:01 quillon: [] bramble",
+        "2026-01-01T08:00:01 quillon bramble",
+        "2026-01-01T08:00:01 quillon: [NOTICE] bramble",
+        "2026-01-01T08:00:01 quillon: INFO bramble",
+        "2026-01-01T08:00:01 quillon: NOTICE bramble",
+        "2026-01-01T08:00:01 quillon: ERROR: bramble",
+        "2026-01-01T08:00:01 quillon: bramble",
+        "2026-01-01T08:00:01 quillon [NOTICE] bramble",
+        "2026-01-01T08:00:01 quillon: [INFO] bramble error",
+        "quillon: [INFO] bramble",
+        "2026-01-01T25:00:00 quillon: [INFO] bramble",
     ],
     ids=[
         "empty brackets",
@@ -228,6 +240,8 @@ def test_ignore_cannot_hide_a_critical_finding(ignore: KeywordList, text: str) -
         "ordinary word",
         "no separator",
         "embedded",
+        "no timestamp",
+        "timestamp that cannot be read",
     ],
 )
 def test_ignore_cannot_hide_a_static_finding_without_the_critical_flag(
@@ -254,14 +268,16 @@ def test_lo_scan_writes_every_critical_and_static_finding(
     assert "keywords: [quil, t]" in hide_everything
     (tmp_path / "filtering_rules.yaml").write_text(hide_everything, encoding="utf-8")
     lines = [
-        "t1 quillon: [INFO] overheated",
-        "t2 quillon: [NOTICE] bramble",
-        "t3 quillon: bramble",
-        "t4 quillon: [INFO] bramble error",
-        "t5 quillon: [INFO] bramble",
+        "2026-01-01T08:00:01 quillon: [INFO] overheated",
+        "2026-01-01T08:00:02 quillon: [NOTICE] bramble",
+        "2026-01-01T08:00:03 quillon: bramble",
+        "2026-01-01T08:00:04 quillon: [INFO] bramble error",
+        "quillon: [INFO] bramble",
+        "2026-01-01T25:00:00 quillon: [INFO] bramble",
+        "2026-01-01T08:00:07 quillon: [INFO] bramble",
     ]
     (tmp_path / "a.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    data = gzip.compress(b"t9 quillon: [INFO] bramble\n" * 50)
+    data = gzip.compress(b"2026-01-01T08:00:09 quillon: [INFO] bramble\n" * 50)
     (tmp_path / "b.log.gz").write_bytes(data[: len(data) // 2])
     monkeypatch.chdir(tmp_path)
 
@@ -270,6 +286,68 @@ def test_lo_scan_writes_every_critical_and_static_finding(
     assert result.exit_code == 0, result.output
     output = result.output.splitlines()
     assert output[0] == "Incomplete input (1)"
-    for number, line in enumerate(lines[:4], start=1):
+    for number, line in enumerate(lines[:-1], start=1):
         assert f"  a.log:{number}  {line}" in output
-    assert "  a.log:5  t5 quillon: [INFO] bramble" not in output
+    assert f"  a.log:7  {lines[-1]}" not in output
+
+
+# The time period, the only exception: log lines outside it are counted
+
+
+def _scan_period(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lines: list[str], *period: str
+) -> list[str]:
+    (tmp_path / "filtering_rules.yaml").write_text(RULES, encoding="utf-8")
+    (tmp_path / "a.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(app, ["scan", "a.log", *period])
+    assert result.exit_code == 0, result.output
+    return result.output.splitlines()
+
+
+@pytest.mark.parametrize(
+    "period",
+    [
+        ("--from", "08:00"),
+        ("--to", "07:00"),
+        ("--from", "23:59:59.999999"),
+        ("--to", "00:00:00.000000"),
+    ],
+)
+@pytest.mark.parametrize(
+    "line",
+    ["quillon: [INFO] overheated", "2026-01-01T25:00:00 quillon: [INFO] bramble"],
+    ids=["no timestamp", "timestamp that cannot be read"],
+)
+def test_log_line_without_a_readable_timestamp_is_never_outside_the_period(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, period: tuple[str, str], line: str
+) -> None:
+    output = _scan_period(tmp_path, monkeypatch, [line], *period)
+
+    assert f"  a.log:1  {line}" in output
+    assert output[-1].endswith(
+        ": 0 critical findings, 0 static findings, 0 other log lines."
+    )
+
+
+def test_critical_and_static_findings_outside_the_period_are_always_counted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lines = [
+        "2026-01-01T07:00:00 quillon: [INFO] overheated",
+        "2026-01-01T07:00:01 quillon: [NOTICE] bramble",
+        "2026-01-01T07:00:02 quillon: [INFO] bramble",
+    ]
+    critical = RULES.replace(
+        "invalid_log_level: {critical: true}", "invalid_log_level: {critical: false}"
+    )
+    (tmp_path / "rules.yaml").write_text(critical, encoding="utf-8")
+
+    output = _scan_period(
+        tmp_path, monkeypatch, lines, "--from", "08:00", "--rules", "rules.yaml"
+    )
+
+    assert output[-1] == (
+        "Outside the time period --from 08:00: 1 critical finding, "
+        "1 static finding, 1 other log line."
+    )

@@ -26,20 +26,23 @@ static_rules:
   missing_log_level: {critical: true}
   invalid_log_level: {critical: true}
   embedded_log_level: {critical: false}
+  invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
 effective_level:
   after: ": "
   brackets: "[]"
+timestamp:
+  word: 1
 """
 
 LOG = """\
-t1 quillon: [INFO] ready
-t2 quillon: [INFO] TimeOut in bramble
-t3 quillon: [INFO] retry after error
-t4 quillon: [DEBUG] timeout
-t5 quillon: [WARN] disk at 91 %
-t6 quillon: [NOTICE] ready
-t7 quillon: [DEBUG] timeout in bramble
+2026-01-01T08:00:01 quillon: [INFO] ready
+2026-01-01T08:00:02 quillon: [INFO] TimeOut in bramble
+2026-01-01T08:00:03 quillon: [INFO] retry after error
+2026-01-01T08:00:04 quillon: [DEBUG] timeout
+2026-01-01T08:00:05 quillon: [WARN] disk at 91 %
+2026-01-01T08:00:06 quillon: [NOTICE] ready
+2026-01-01T08:00:07 quillon: [DEBUG] timeout in bramble
 """
 
 
@@ -65,22 +68,22 @@ def test_writes_the_groups_in_order_with_matches_and_conflicts(folder: Path) -> 
         "  show: case_sensitive is missing; the list is case-sensitive",
         "",
         "Critical findings (2)",
-        "  a.log:2  t2 quillon: [INFO] TimeOut in bramble",
+        "  a.log:2  2026-01-01T08:00:02 quillon: [INFO] TimeOut in bramble",
         "    matched: must_show TimeOut",
         "    conflict: ignore bramble",
-        "  a.log:6  t6 quillon: [NOTICE] ready",
+        "  a.log:6  2026-01-01T08:00:06 quillon: [NOTICE] ready",
         "    matched: invalid_log_level NOTICE",
         "",
         "Static findings (1)",
-        "  a.log:3  t3 quillon: [INFO] retry after error",
+        "  a.log:3  2026-01-01T08:00:03 quillon: [INFO] retry after error",
         "    matched: embedded_log_level error",
         "",
         "Findings (1)",
-        "  a.log:4  t4 quillon: [DEBUG] timeout",
+        "  a.log:4  2026-01-01T08:00:04 quillon: [DEBUG] timeout",
         "    matched: show timeout",
         "",
         "Selected by show_log_levels (1)",
-        "  a.log:5  t5 quillon: [WARN] disk at 91 %",
+        "  a.log:5  2026-01-01T08:00:05 quillon: [WARN] disk at 91 %",
         "    matched: show_log_levels WARN",
         "",
         "Read 7 log lines from 1 file: 2 critical findings, 1 static finding, "
@@ -89,7 +92,9 @@ def test_writes_the_groups_in_order_with_matches_and_conflicts(folder: Path) -> 
 
 
 def test_empty_groups_are_written_as_none(folder: Path) -> None:
-    (folder / "a.log").write_text("t1 quillon: [INFO] ready\n", encoding="utf-8")
+    (folder / "a.log").write_text(
+        "2026-01-01T08:00:01 quillon: [INFO] ready\n", encoding="utf-8"
+    )
 
     lines = _scan("a.log")
 
@@ -174,6 +179,7 @@ def test_writes_static_rules_yaml_next_to_filtering_rules(folder: Path) -> None:
         "missing_log_level",
         "invalid_log_level",
         "embedded_log_level",
+        "invalid_timestamp",
         "interrupted_log_line",
         "incomplete_input",
     ]
@@ -208,7 +214,7 @@ def test_file_that_fails_while_read_is_incomplete_input(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def fail_after_one(path: Path) -> Iterator[LogLine]:
-        yield LogLine("t1 quillon: [WARN] ready", str(path), 1)
+        yield LogLine("2026-01-01T08:00:01 quillon: [WARN] ready", str(path), 1)
         raise OSError(5, "Input/output error")
 
     monkeypatch.setattr("logiosa.scan.read_log_lines", fail_after_one)
@@ -220,3 +226,42 @@ def test_file_that_fails_while_read_is_incomplete_input(
         "  a.log:1  the file could not be read: Input/output error; log lines "
         "after line 1 could not be read",
     ]
+
+
+# The time period
+
+
+def test_time_period_reads_only_the_log_lines_inside_it(folder: Path) -> None:
+    lines = _scan("a.log", "--from", "08:00:03", "--to", "08:00:05")
+
+    shown = [line for line in lines if line.startswith("  a.log:")]
+    assert [line.split()[0] for line in shown] == ["a.log:3", "a.log:4", "a.log:5"]
+    assert lines[-2:] == [
+        "Read 7 log lines from 1 file: 0 critical findings, 1 static finding, "
+        "1 finding, 1 selected by show_log_levels.",
+        "Outside the time period --from 08:00:03 --to 08:00:05: 2 critical "
+        "findings, 0 static findings, 2 other log lines.",
+    ]
+
+
+def test_without_a_time_period_nothing_is_outside(folder: Path) -> None:
+    lines = _scan("a.log")
+
+    assert not any(line.startswith("Outside the time period") for line in lines)
+
+
+@pytest.mark.parametrize(
+    ("args", "problem"),
+    [
+        (["--from", "8.00"], "--from 8.00: is not a clock time; write it as 08:00"),
+        (["--to", "25:00"], "--to 25:00: there is no such time of day"),
+        (["--from", "10:00", "--to", "09:00"], "--from 10:00 is later than --to"),
+    ],
+)
+def test_time_period_that_cannot_be_used_stops(
+    folder: Path, args: list[str], problem: str
+) -> None:
+    result = runner.invoke(app, ["scan", "a.log", *args])
+
+    assert result.exit_code == 2
+    assert problem in result.output

@@ -58,6 +58,11 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   and DEBUG, are effective log levels. A log line without `: ` takes the
   first brackets with an accepted value. The rule that finds the effective
   log level lives in `filtering_rules.yaml`, apart from the filter lists.
+- **Timestamp:** the first word of the log line, in ISO 8601 with a date
+  and a time of day, read in UTC (`src/logiosa/timestamps.py`). A
+  timestamp without a time zone is read as UTC. Which word holds it is the
+  `timestamp` rule in `filtering_rules.yaml`, next to the effective level
+  rule.
 - **Log level filtering:** the `show_log_levels` list selects which
   effective log levels are shown; an empty list selects none. It works
   independently of the keyword lists: a log line it selects is shown even
@@ -83,6 +88,11 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   `src/logiosa/report.py`). `static_rules.yaml` is written next to
   `filtering_rules.yaml` on every run (`src/logiosa/static_rules.py`).
   Incomplete input has no `critical` flag: it is always written first.
+- **Time period:** `lo scan --from 08:00 --to 09:30` reads only the log
+  lines whose time of day in UTC lies inside it; both ends are included,
+  and `--to` covers the whole of the last unit written
+  (`src/logiosa/period.py`). The summary counts the critical findings,
+  static findings and other log lines outside it (D-017).
 
 ## 5. Critical findings and static findings (D-015)
 
@@ -96,8 +106,9 @@ Critical findings and static findings are shown **always**.
   and nothing that looks like one, such as `quillon: ready`); a log line
   that contains
   a value from `accepted_log_levels` as a whole word, in any letter case,
-  anywhere except in the brackets where the effective log level belongs; an
-  interrupted log line; and incomplete input.
+  anywhere except in the brackets where the effective log level belongs; a
+  log line whose timestamp is missing or cannot be read; an interrupted log
+  line; and incomplete input.
 - Each static rule except incomplete input has a `critical` flag in
   `filtering_rules.yaml`. When it is missing, the rule is critical and the
   tool warns. Incomplete input is always written first.
@@ -107,7 +118,10 @@ Critical findings and static findings are shown **always**.
 - **Static findings** are the log lines found by a static rule without
   the flag.
 - Nothing can hide them: no filter list and no flag typed on the command
-  line.
+  line. The only exception is the time period (`--from`, `--to`), which
+  decides which log lines are read; the summary always counts the
+  critical findings and static findings outside it (D-017). A log line
+  without a readable timestamp is never outside it.
 - When a filter list or a flag would have hidden one, it is shown anyway
   and the report states the conflict and which list or flag caused it.
   The same holds when `show_log_levels` shows a log line that `ignore`

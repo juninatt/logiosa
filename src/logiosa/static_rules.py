@@ -35,6 +35,11 @@ _FINDS = {
         "a value from accepted_log_levels as a whole word, in any letter case, "
         "anywhere except where the effective log level belongs"
     ),
+    "invalid_timestamp": (
+        "a log line whose timestamp is missing or cannot be read: the word "
+        "named by the timestamp rule in filtering_rules.yaml is not an ISO "
+        "8601 timestamp with a date and a time of day"
+    ),
     "interrupted_log_line": (
         "a log line that is interrupted partway through; not detected yet"
     ),

@@ -63,7 +63,8 @@ run, whatever the filter lists or the flags.
   run the tool writes a summary of them to `static_rules.yaml`, next to
   `filtering_rules.yaml`. They find a log line with a missing log level, a
   log line with an invalid log level, a log line with an embedded log
-  level, an interrupted log line, and incomplete input (D-014). Each except
+  level, a log line whose timestamp is missing or cannot be read (D-016),
+  an interrupted log line, and incomplete input (D-014). Each except
   incomplete input has a `critical` flag in `filtering_rules.yaml`; without
   it the rule is critical and the tool warns. Incomplete input is always
   written first.
@@ -75,7 +76,7 @@ run, whatever the filter lists or the flags.
   flag.
 
 Nothing can hide them: not a filter list, the `ignore` list or a flag typed
-on the command line. When a filter list or a flag would have hidden one, it
+on the command line. The only exception is the time period (D-017). When a filter list or a flag would have hidden one, it
 is shown anyway, and the report states that there is a conflict and which
 list or flag caused it. A log line stops being a critical finding only when
 its keyword is removed from `must_show` or the `critical` flag of its static
@@ -117,3 +118,51 @@ critical findings and static findings. The rule for log lines without a log
 level was split into a missing and an invalid log level, each with its own
 `critical` flag. Incomplete input lost its flag: it is always written before
 everything else.
+
+## D-016 The timestamp is read in UTC, and a broken one is a static finding (2026-12-06)
+
+**Decision:** The timestamp of a log line is the word that the `timestamp`
+rule in `filtering_rules.yaml` names, the first word in the log files at
+hand, written in ISO 8601 with a date and a time of day. The time zone in
+the timestamp is used; a timestamp without one is read as UTC. A log line
+whose timestamp is missing or cannot be read is found by the static rule
+`invalid_timestamp`, which has a `critical` flag like the other static
+rules.
+
+**Why:** The log files are written in UTC, so no time zone needs to be
+guessed. A broken timestamp means the log format is broken, as with a
+missing log level, so it must be seen. The rule is kept in
+`filtering_rules.yaml` next to the effective level rule, because both
+describe the log format rather than what the user wants to see.
+
+**Consequences:**
+
+- Every log line is checked for a timestamp on every run, with or without
+  a time period.
+- Test fixtures start with an invented timestamp, or they become static
+  findings.
+
+## D-017 The time period decides which log lines are read (2026-12-06)
+
+**Decision:** `lo scan --from` and `--to` take clock times in UTC, such as
+`08:00`, `08:00:30` or `08:00:30.250000`, compared with the time of day in
+each log line's timestamp. Both ends are included, and `--to` covers the
+whole of the last unit written: `--to 09:30` includes up to
+09:30:59.999999. Either may be given alone; a `--from` later than `--to`
+stops the run. A log line outside the time period is not shown, not even a
+critical finding or a static finding, but the summary always counts the
+critical findings, static findings and other log lines outside it. A log
+line without a readable timestamp is never outside.
+
+**Why:** Every log file covers a single day, so a date would only repeat
+what the file states. A time period that still showed every critical
+finding of the day could not narrow down the log lines one most often
+needs to narrow down. The time period is treated like choosing which log
+files to scan, and the counts keep anything from disappearing without
+notice.
+
+**Consequences:**
+
+- The time period is the only exception to D-015.
+- Log files from several days in one run are not handled yet: only the
+  time of day is compared.

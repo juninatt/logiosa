@@ -7,6 +7,7 @@ from logiosa.rules import (
     EffectiveLevelRule,
     KeywordList,
     RulesError,
+    TimestampRule,
     load_filtering_rules,
 )
 
@@ -30,6 +31,7 @@ static_rules:
   missing_log_level: {critical: true}
   invalid_log_level: {critical: true}
   embedded_log_level: {critical: false}
+  invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
 
 # Finds the effective log level. Change only if the format of the log
@@ -37,6 +39,11 @@ static_rules:
 effective_level:
   after: ": "
   brackets: "[]"
+
+# Where the timestamp stands. Change only if the format of the log files
+# changes.
+timestamp:
+  word: 1
 """
 
 
@@ -52,7 +59,7 @@ def _load_error(tmp_path: Path, text: str) -> str:
     return str(caught.value)
 
 
-def test_reads_every_list_and_the_effective_level_rule(tmp_path: Path) -> None:
+def test_reads_every_list_and_rule(tmp_path: Path) -> None:
     loaded = load_filtering_rules(_write(tmp_path, VALID))
     rules = loaded.rules
 
@@ -75,9 +82,11 @@ def test_reads_every_list_and_the_effective_level_rule(tmp_path: Path) -> None:
         missing_log_level=True,
         invalid_log_level=True,
         embedded_log_level=False,
+        invalid_timestamp=True,
         interrupted_log_line=True,
     )
     assert rules.effective_level == EffectiveLevelRule(": ", "[", "]")
+    assert rules.timestamp == TimestampRule(1)
     assert loaded.warnings == ()
 
 
@@ -111,7 +120,7 @@ def test_misspelled_list_name_stops_with_the_allowed_names(tmp_path: Path) -> No
     assert "ignroe: unknown name" in message
     assert (
         "must_show, show, ignore, accepted_log_levels, show_log_levels, "
-        "static_rules, effective_level" in message
+        "static_rules, effective_level, timestamp" in message
     )
     assert "ignore: is missing" in message
 
@@ -177,6 +186,12 @@ def test_missing_effective_level_rule_stops(tmp_path: Path) -> None:
     text = VALID[: VALID.index("# Finds")]
 
     assert "effective_level: is missing" in _load_error(tmp_path, text)
+
+
+def test_missing_timestamp_rule_stops(tmp_path: Path) -> None:
+    text = VALID[: VALID.index("# Where the timestamp")]
+
+    assert "timestamp: is missing" in _load_error(tmp_path, text)
 
 
 def test_invalid_yaml_stops_with_the_file_name(tmp_path: Path) -> None:
@@ -263,7 +278,7 @@ def test_every_mistake_is_reported_at_once(tmp_path: Path) -> None:
             "embedded_log_levle: {critical: false}",
             "static_rules > embedded_log_levle: unknown name; the allowed names "
             "here are missing_log_level, invalid_log_level, embedded_log_level, "
-            "interrupted_log_line",
+            "invalid_timestamp, interrupted_log_line",
         ),
         (
             "embedded_log_level: {critical: false}",
@@ -294,6 +309,7 @@ def test_every_mistake_is_reported_at_once(tmp_path: Path) -> None:
             "static_rules:\n  missing_log_level: {critical: true}\n"
             "  invalid_log_level: {critical: true}\n"
             "  embedded_log_level: {critical: false}\n"
+            "  invalid_timestamp: {critical: true}\n"
             "  interrupted_log_line: {critical: true}",
             "static_rules: [missing_log_level]",
             "static_rules: must have the static rules under it, for example "
@@ -304,6 +320,19 @@ def test_every_mistake_is_reported_at_once(tmp_path: Path) -> None:
             'effective_level: ": "',
             "effective_level: must have after and brackets under it, for example "
             'effective_level: {after: ": ", brackets: "[]"}',
+        ),
+        ("word: 1", "word: 0", "timestamp > word: must be 1 or more"),
+        ("word: 1", "word: first", "timestamp > word: must be a whole number"),
+        ("word: 1", "word: true", "timestamp > word: must be a whole number"),
+        (
+            "word: 1",
+            "wrod: 1",
+            "timestamp > wrod: unknown name; the allowed names here are word",
+        ),
+        (
+            "timestamp:\n  word: 1",
+            "timestamp: 1",
+            "timestamp: must have word under it, for example timestamp: {word: 1}",
         ),
     ],
 )
@@ -318,8 +347,8 @@ def test_file_that_is_not_a_set_of_names_stops(tmp_path: Path) -> None:
 
     assert message.endswith(
         "the file: must hold the names must_show, show, ignore, "
-        "accepted_log_levels, show_log_levels, static_rules and "
-        "effective_level, each followed by a colon"
+        "accepted_log_levels, show_log_levels, static_rules, "
+        "effective_level and timestamp, each followed by a colon"
     )
 
 
@@ -353,8 +382,8 @@ def test_missing_static_rules_section_makes_every_rule_critical(
 
     loaded = load_filtering_rules(_write(tmp_path, text))
 
-    assert loaded.rules.critical == CriticalFlags(True, True, True, True)
-    assert len(loaded.warnings) == 4
+    assert loaded.rules.critical == CriticalFlags(True, True, True, True, True)
+    assert len(loaded.warnings) == 5
 
 
 def test_empty_static_rules_section_makes_every_rule_critical(
@@ -365,8 +394,8 @@ def test_empty_static_rules_section_makes_every_rule_critical(
 
     loaded = load_filtering_rules(_write(tmp_path, text))
 
-    assert loaded.rules.critical == CriticalFlags(True, True, True, True)
-    assert len(loaded.warnings) == 4
+    assert loaded.rules.critical == CriticalFlags(True, True, True, True, True)
+    assert len(loaded.warnings) == 5
 
 
 def test_show_log_levels_may_hold_a_value_that_is_not_accepted(
