@@ -3,4 +3,4 @@
 from logiosa.cli import app
 
 if __name__ == "__main__":
-    app(prog_name="wl")
+    app(prog_name="logiosa")

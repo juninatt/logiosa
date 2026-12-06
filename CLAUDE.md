@@ -2,19 +2,20 @@
 
 The name is a pun on a well-known levitation charm: the tool lifts the
 important log lines above the noise. The command is `logiosa`, with the short
-alias `wl`. Documentation uses `wl`.
+alias `lo`. Documentation uses `lo`.
 
 Architecture and logic decisions are recorded in `DECISIONS.md`.
 
 ## 1. Purpose
 
 A Python command-line tool that lifts the important log lines out of noisy
-logs. The scope was cut back on 2026-12-04 to what comes first:
+logs. Version 1 starts with:
 
 1. **Log levels.** The log level of every log line is identified and can be
    filtered on.
-2. **Keyword lists.** Three lists of keywords in config decide which log
-   lines are shown: critical finding, finding and ignore.
+2. **Filter lists.** Lists in `filtering_rules.yaml` decide which log lines
+   are shown: `must_show`, `show`, `ignore`, `accepted_log_levels` and
+   `show_log_levels`.
 
 Nothing that is not required for version 1 is kept in the repository:
 no code, requirements, docs or notes for later features.
@@ -31,8 +32,8 @@ real process, class or logger names, versions, device ids, hostnames or
 incident dates. This applies to files, commit messages, branch names, issues
 and pull requests.
 
-- Real logs live in `samples/real/` and real config in `private/` or the user
-  config directory. Both are outside version control.
+- Real logs live in `samples/real/` and real filter lists in `private/`.
+  Both are outside version control.
 - Private project notes live in the untracked `CLAUDE.local.md`.
 - Committed fixtures are hand-written synthetic lines with invented vocabulary,
   that do not resemble any real log.
@@ -50,45 +51,75 @@ docstrings, all Markdown files, commit messages, CLI help and output.
 - **Input:** log files, plain or gzip, directories and wildcard patterns.
   Zip archives are read too, and byte-identical files are read once
   (`src/logiosa/io.py`). A file that cannot be read to the end is
-  incomplete input, a critical finding (D-014).
-- **Log level:** the config lists the allowed log level values exactly and
-  case-sensitively. The log line's own log level, the effective_level, is
-  identified on every log line; any other log level value on the same log
-  line is an embedded_level. A log line with more than one log level can be
-  identified and extracted. A log line without a log level is always an
-  error.
-- **Log level filtering:** a setting of its own, independent of the keyword
-  lists: no filtering, or one or more log levels chosen from the allowed
-  log level values. A log line whose log level the filter selects is shown
-  whatever the keyword lists match.
-- **Keyword lists**, matched anywhere on the log line except the
-  effective_level, regardless of letter case:
-  - critical finding: the log line is always shown;
-  - finding: the log line is shown unless the ignore list matches it;
-  - ignore: the log line is hidden, except when the critical finding list
-    matches it or the log level filter selects it.
+  incomplete input, a static finding (D-014).
+- **Log level:** the effective log level, the log line's own log level, stands
+  in square brackets directly after the first `: ` on the log line. Only
+  the values in the `accepted_log_levels` list, such as ERROR, WARN, INFO
+  and DEBUG, are effective log levels. A log line without `: ` takes the
+  first brackets with an accepted value. The rule that finds the effective
+  log level lives in `filtering_rules.yaml`, apart from the filter lists.
+- **Log level filtering:** the `show_log_levels` list selects which
+  effective log levels are shown; an empty list selects none. It works
+  independently of the keyword lists: a log line it selects is shown even
+  when `ignore` matches it, and the conflict is stated.
+- **Keyword lists**, matched anywhere on the log line except a found
+  effective log level. Each list has a `case_sensitive` setting (missing:
+  case-sensitive, with a warning) and a `match_part_of_words` setting
+  (missing: off, so whole words only). `accepted_log_levels` and
+  `show_log_levels` are always case-sensitive.
+- **Every shown log line** states each list and static rule that matched
+  it, with the value (`src/logiosa/filtering.py`).
+  - `must_show`: the log line is a critical finding and is always shown;
+  - `show`: the log line is a finding and is shown unless `ignore` matches
+    it;
+  - `ignore`: the log line is hidden, except a critical finding, a static
+    finding or a log line that `show_log_levels` selects.
 
-## 5. Critical findings (D-015)
+- **Command:** `lo scan` takes the input and reads `filtering_rules.yaml`
+  from the current folder or from `--rules`; a missing file stops the run.
+  Output order: incomplete input, warnings, skipped files, then the groups
+  critical findings, static findings, findings and "selected by
+  show_log_levels", then a summary (`src/logiosa/scan.py`,
+  `src/logiosa/report.py`). `static_rules.yaml` is written next to
+  `filtering_rules.yaml` on every run (`src/logiosa/static_rules.py`).
+  Incomplete input has no `critical` flag: it is always written first.
 
-Critical findings are shown **always**. They come in two parts: the
-critical finding list (log lines that a keyword in it matches) and the
-built-in critical findings (log lines without a log level, and incomplete
-input). A log line with log level ERROR is a critical finding only when the
-critical finding list matches it.
+## 5. Critical findings and static findings (D-015)
 
-- Nothing can hide a critical finding: no config, no ignore list, no filter
-  and no flag typed on the command line.
-- When a setting or a flag would have hidden a critical finding, it is shown
-  anyway and the report states the conflict and which setting or flag
-  caused it.
+Critical findings and static findings are shown **always**.
+
+- The **static rules** are built into the tool, which writes a summary of
+  them to `static_rules.yaml`, next to `filtering_rules.yaml`, on every
+  run. They find an invalid log level (an attempt at a log level where the
+  effective log level belongs, such as `[NOTICE]`, `[error]`, `INFO` or
+  `NOTICE` without brackets); a missing log level (no effective log level
+  and nothing that looks like one, such as `quillon: ready`); a log line
+  that contains
+  a value from `accepted_log_levels` as a whole word, in any letter case,
+  anywhere except in the brackets where the effective log level belongs; an
+  interrupted log line; and incomplete input.
+- Each static rule except incomplete input has a `critical` flag in
+  `filtering_rules.yaml`. When it is missing, the rule is critical and the
+  tool warns. Incomplete input is always written first.
+- **Critical findings** are the log lines that the `must_show` list
+  matches and the log lines found by a static rule with the flag set. A
+  log line with log level ERROR is not a critical finding by itself.
+- **Static findings** are the log lines found by a static rule without
+  the flag.
+- Nothing can hide them: no filter list and no flag typed on the command
+  line.
+- When a filter list or a flag would have hidden one, it is shown anyway
+  and the report states the conflict and which list or flag caused it.
+  The same holds when `show_log_levels` shows a log line that `ignore`
+  matches.
 - Every mechanism that selects or hides log lines must be checked against
-  this rule, and gets a case in `tests/test_critical_findings.py`, which
+  this rule, and gets a case in `tests/test_always_shown.py`, which
   runs in CI.
 
 ## 6. Tech stack and layout
 
 - Python 3.11+, `pyproject.toml`, `src/` layout, import package
-  `logiosa`, console scripts `logiosa` and `wl`.
+  `logiosa`, console scripts `logiosa` and `lo`.
 - uv for development (with `uv.lock`); installable with plain `pip install .`.
 - Typer, Rich, PyYAML with pydantic.
 - Google-style docstrings on all public code in `src/`, enforced by ruff.
@@ -121,8 +152,8 @@ For every commit:
 Conventions:
 
 - Conventional Commits **with a scope**, e.g.
-  `feat(parsing): extract embedded levels`. Subject ≤ 72 characters,
-  imperative mood, no trailing period.
+  `feat(filtering): identify the effective log level`. Subject ≤ 72
+  characters, imperative mood, no trailing period.
 - The body is a bullet list using `-` that explains *why*.
 - Each commit leaves the repository working with tests passing.
 - Work happens on `feat/<short-name>` branches from `main`,

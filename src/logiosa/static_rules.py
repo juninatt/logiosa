@@ -1,0 +1,70 @@
+"""Writing the summary of the static rules to static_rules.yaml.
+
+The static rules are built into the tool. On every run the tool writes a
+summary of them next to filtering_rules.yaml, so the user can see what
+produces the static findings. The file
+is the tool's own: changing it has no effect.
+"""
+
+from pathlib import Path
+
+import yaml
+
+from logiosa.rules import CriticalFlags
+
+FILE_NAME = "static_rules.yaml"
+
+_HEADER = """\
+# Written by logiosa on every run. Changing this file has no effect.
+# The static rules are built into the tool and always shown. Their
+# critical flags are set under static_rules in filtering_rules.yaml.
+"""
+
+_FINDS = {
+    "missing_log_level": (
+        "a log line without an effective log level and nothing that looks "
+        "like one: empty brackets, an ordinary word after the first ': ', or "
+        "nothing at all"
+    ),
+    "invalid_log_level": (
+        "an attempt at a log level where the effective log level belongs that "
+        "is not an accepted value in closed brackets, such as [NOTICE], "
+        "[error], INFO without brackets or [INFO not closed"
+    ),
+    "embedded_log_level": (
+        "a value from accepted_log_levels as a whole word, in any letter case, "
+        "anywhere except where the effective log level belongs"
+    ),
+    "interrupted_log_line": (
+        "a log line that is interrupted partway through; not detected yet"
+    ),
+}
+
+
+def write_static_rules(folder: Path, critical: CriticalFlags) -> Path:
+    """Write static_rules.yaml in a folder.
+
+    Args:
+        folder: The folder that holds filtering_rules.yaml.
+        critical: The ``critical`` flag of each static rule.
+
+    Returns:
+        The file written.
+
+    Raises:
+        OSError: If the file cannot be written.
+    """
+    rules: dict[str, dict[str, object]] = {
+        name: {"finds": finds, "critical": getattr(critical, name)}
+        for name, finds in _FINDS.items()
+    }
+    rules["incomplete_input"] = {
+        "finds": "a file that cannot be read to the end",
+        "shown": "always, before everything else",
+    }
+    body = yaml.safe_dump(
+        {"static_rules": rules}, sort_keys=False, allow_unicode=True, width=76
+    )
+    path = folder / FILE_NAME
+    path.write_text(_HEADER + body, encoding="utf-8")
+    return path

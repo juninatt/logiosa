@@ -12,7 +12,7 @@ decompressed while they are read. Zip archives are also recognised by their
 content; every file inside them is read in turn, without unpacking anything
 to disk. Compressed data that is damaged or ends early does not stop the run:
 every log line that can be read is yielded, followed by an
-`IncompleteInput`, which is a built-in critical finding.
+`IncompleteInput`, which is a static finding.
 """
 
 import gzip
@@ -58,7 +58,7 @@ class IncompleteInput:
     """A file that could not be read to the end.
 
     The log lines before the damaged part are still read and analysed.
-    Incomplete input is a built-in critical finding (D-015), so nobody reads
+    Incomplete input is a static finding (D-015), so nobody reads
     the results without knowing that part of the input is missing.
 
     Attributes:

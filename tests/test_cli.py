@@ -1,5 +1,6 @@
 import subprocess
 import sys
+from importlib.metadata import entry_points
 
 from typer.testing import CliRunner
 
@@ -26,6 +27,16 @@ def test_short_version_option() -> None:
 
     assert result.exit_code == 0
     assert logiosa.__version__ in result.stdout
+
+
+def test_installs_the_logiosa_command_and_the_lo_alias() -> None:
+    scripts = {
+        entry.name: entry.value
+        for entry in entry_points(group="console_scripts")
+        if entry.value == "logiosa.cli:app"
+    }
+
+    assert scripts == {"logiosa": "logiosa.cli:app", "lo": "logiosa.cli:app"}
 
 
 def test_runs_as_a_python_module() -> None:

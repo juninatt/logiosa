@@ -1,0 +1,203 @@
+"""Deciding which log lines are shown.
+
+A log line is shown when any of these holds:
+
+- the ``must_show`` list matches it (a critical finding);
+- a static rule finds it: it has no accepted effective log level, or it
+  holds an embedded log level (a static finding, or a critical finding when
+  the rule's ``critical`` flag is set);
+- the ``show_log_levels`` list selects its effective log level;
+- the ``show`` list matches it and the ``ignore`` list does not (a finding).
+
+Nothing else hides a log line, so critical findings and static findings are
+always shown (D-015). When the ``ignore`` list matches a log line that is
+shown anyway, the decision keeps the ``ignore`` keywords as conflicts.
+
+Keywords match anywhere on the log line except in a found effective log
+level, such as ``[INFO]``; a broken effective log level is searched like the
+rest of the log line. Each keyword list decides letter case with
+``case_sensitive`` and matching part of a word with ``match_part_of_words``;
+without it a keyword matches whole words only.
+"""
+
+import re
+from dataclasses import dataclass
+
+from logiosa.levels import LogLevelFinder, LogLevels
+from logiosa.rules import FilteringRules, KeywordList
+
+_WORD_CHARACTER = re.compile(r"\w")
+
+
+@dataclass(frozen=True, slots=True)
+class Match:
+    """One list or static rule that matched a log line, and the value.
+
+    Attributes:
+        source: The name of the list or static rule as written in
+            filtering_rules.yaml, such as ``must_show``, ``show_log_levels``
+            or ``invalid_log_level``.
+        value: The keyword or log level that matched, or what stands where
+            the effective log level belongs. None for ``missing_log_level``
+            when nothing stands there.
+    """
+
+    source: str
+    value: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    """Whether a log line is shown, and why.
+
+    Attributes:
+        shown: True when the log line is shown.
+        critical: True when the log line is a critical finding: the
+            ``must_show`` list matches it, or a static rule whose
+            ``critical`` flag is set finds it.
+        matches: Every list and static rule that matched the log line,
+            except the ``ignore`` list, in the order ``must_show``,
+            ``show``, ``show_log_levels``, static rules.
+        ignored: Every ``ignore`` keyword that matched the log line.
+        levels: The effective log level and embedded log levels found.
+    """
+
+    shown: bool
+    critical: bool
+    matches: tuple[Match, ...]
+    ignored: tuple[Match, ...]
+    levels: LogLevels
+
+    @property
+    def conflicts(self) -> tuple[Match, ...]:
+        """The ``ignore`` keywords that would have hidden a shown log line."""
+        return self.ignored if self.shown else ()
+
+
+class LogLineFilter:
+    """Decides for each log line whether it is shown.
+
+    Every pattern is built once, when the filter is made.
+    """
+
+    def __init__(self, rules: FilteringRules) -> None:
+        """Build the filter.
+
+        Args:
+            rules: The filter lists and settings from filtering_rules.yaml.
+        """
+        self._finder = LogLevelFinder(rules.accepted_log_levels, rules.effective_level)
+        self._must_show = _KeywordMatcher(rules.must_show)
+        self._show = _KeywordMatcher(rules.show)
+        self._ignore = _KeywordMatcher(rules.ignore)
+        self._show_log_levels = frozenset(rules.show_log_levels)
+        self._critical = rules.critical
+
+    def decide(self, text: str) -> Decision:
+        """Decide whether one log line is shown.
+
+        Args:
+            text: The log line without its line ending.
+
+        Returns:
+            Whether the log line is shown, whether it is a critical finding,
+            and every list and static rule that matched it.
+        """
+        levels = self._finder.find(text)
+        if levels.level_span is None:
+            parts: tuple[str, ...] = (text,)
+        else:
+            start, end = levels.level_span
+            parts = (text[:start], text[end:])
+
+        must_show = self._must_show.matches(parts)
+        show = self._show.matches(parts)
+        ignore = self._ignore.matches(parts)
+        selected = levels.effective_level in self._show_log_levels
+
+        matches = [Match("must_show", keyword) for keyword in must_show]
+        matches += [Match("show", keyword) for keyword in show]
+        if selected:
+            matches.append(Match("show_log_levels", levels.effective_level))
+        critical = bool(must_show)
+        if levels.has_missing_log_level:
+            matches.append(Match("missing_log_level", None))
+            critical = critical or self._critical.missing_log_level
+        if levels.has_invalid_log_level:
+            matches.append(Match("invalid_log_level", levels.value))
+            critical = critical or self._critical.invalid_log_level
+        if levels.has_embedded_log_level:
+            matches += [
+                Match("embedded_log_level", value)
+                for value in dict.fromkeys(levels.embedded_log_levels)
+            ]
+            critical = critical or self._critical.embedded_log_level
+
+        static = levels.has_no_log_level or levels.has_embedded_log_level
+        shown = critical or static or selected or (bool(show) and not ignore)
+        return Decision(
+            shown=shown,
+            critical=critical,
+            matches=tuple(matches),
+            ignored=tuple(Match("ignore", keyword) for keyword in ignore),
+            levels=levels,
+        )
+
+
+class _KeywordMatcher:
+    """Finds which keywords of one keyword list match a log line.
+
+    A quick check rejects most log lines first: for a case-sensitive list,
+    whether the keyword text occurs at all; otherwise one combined pattern
+    of the plain keywords in any letter case. Both find every log line the
+    exact check finds, and more, so the quick check never loses a match.
+    Only then is each keyword checked exactly, so that every matching
+    keyword is reported.
+    """
+
+    def __init__(self, keyword_list: KeywordList) -> None:
+        self._case_sensitive = keyword_list.case_sensitive
+        flags = 0 if self._case_sensitive else re.IGNORECASE
+        part = keyword_list.match_part_of_words
+        self._patterns = [
+            (keyword, re.compile(_pattern(keyword, part), flags))
+            for keyword in dict.fromkeys(keyword_list.keywords)
+        ]
+        self._any = (
+            re.compile("|".join(re.escape(k) for k, _ in self._patterns), flags)
+            if self._patterns
+            else None
+        )
+
+    def matches(self, parts: tuple[str, ...]) -> tuple[str, ...]:
+        """Return every keyword that matches one of the parts of a log line."""
+        if self._case_sensitive:
+            return tuple(
+                keyword
+                for keyword, pattern in self._patterns
+                if any(keyword in part and pattern.search(part) for part in parts)
+            )
+        found = self._any
+        if found is None or not any(found.search(part) for part in parts):
+            return ()
+        return tuple(
+            keyword
+            for keyword, pattern in self._patterns
+            if any(pattern.search(part) for part in parts)
+        )
+
+
+def _pattern(keyword: str, part_of_words: bool) -> str:
+    """Build the pattern for one keyword.
+
+    For whole words, the keyword must not have a letter, digit or underscore
+    directly before or after it. That check is made only at an end of the
+    keyword that is itself a letter, digit or underscore, so a keyword such
+    as ``[x]`` still matches in ``a[x]b``.
+    """
+    escaped = re.escape(keyword)
+    if part_of_words:
+        return escaped
+    before = r"(?<!\w)" if _WORD_CHARACTER.match(keyword[0]) else ""
+    after = r"(?!\w)" if _WORD_CHARACTER.match(keyword[-1]) else ""
+    return f"{before}{escaped}{after}"

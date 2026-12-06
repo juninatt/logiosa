@@ -1,8 +1,10 @@
 # Decisions
 
 Architecture and logic decisions, oldest first. Each entry states the
-decision, why it was made and its consequences. A superseded decision is kept
-and marked as such.
+decision, why it was made and its consequences. Changes to decisions about
+architecture, design, logic and purpose are kept as dated "Changed" notes,
+so they can be traced back. Details such as specific filtering rules are
+described as they stand now, without history.
 
 Only decisions that apply to version 1 are kept. Decisions about features
 that were dropped or moved to a later version were removed; their ids are
@@ -29,55 +31,89 @@ tolerated.
 **Decision:** uv for development, hatchling as build backend (plain
 `pip install .` works), Typer, Rich, PyYAML with pydantic.
 
-**Changed (2026-12-05):** platformdirs was dropped; where the config lives is
-not decided yet.
+**Changed (2026-12-05):** platformdirs was dropped; where
+`filtering_rules.yaml` is read from is not decided yet.
 
-## D-014 Incomplete input is a critical finding, not a stop (2026-12-03)
+**Changed (2026-12-06):** `filtering_rules.yaml` is read from the folder the
+command runs in, or from the file that `--rules` names.
+
+## D-014 Incomplete input is a static finding, not a stop (2026-12-03)
 
 **Decision:** When a file cannot be read to the end, for example a gzip file
 that is damaged or was copied while it was still being written, every log line
-that can be read is still analysed. The missing part is reported as a
-*critical* finding, shown at the top of every output and never hidden.
+that can be read is still analysed. The missing part is reported as a static
+finding, shown in every output and never hidden.
 
 **Why:** An incomplete log may be all there is to investigate, so the analysis
 must not stop. Results from incomplete input can mislead, so the reader must
 see at once that part of the input is missing.
 
-## D-015 Critical findings are always shown (2026-12-03)
+**Changed (2026-12-05):** incomplete input was a critical finding; it is now
+a static finding (D-015).
 
-**Decision:** Critical findings are reported in every run, whatever the
-config, the filters or the flags. They come in two parts:
+**Changed (2026-12-06):** incomplete input is written before everything else,
+under its own heading, and has no `critical` flag.
 
-- **the critical finding list:** every log line that a keyword in the list
-  matches;
-- **built-in critical findings,** which need no keyword: every log line
-  without a log level, and incomplete input (D-014).
+## D-015 Critical findings and static findings are always shown (2026-12-03)
 
-A log line whose log level is ERROR is not a critical finding by itself; it
-is one only when the critical finding list matches it.
+**Decision:** Critical findings and static findings are reported in every
+run, whatever the filter lists or the flags.
 
-Nothing can hide a critical finding: not the config, the ignore list, a
-filter or a flag typed on the command line. When a setting or a flag would
-have hidden a critical finding, it is shown anyway, and the report states
-that there is a conflict and which setting or flag caused it. The only way
-to stop showing a critical finding is to remove it from critical findings
-in the config.
+- **Static rules** are built into the tool and need no keyword. On every
+  run the tool writes a summary of them to `static_rules.yaml`, next to
+  `filtering_rules.yaml`. They find a log line with a missing log level, a
+  log line with an invalid log level, a log line with an embedded log
+  level, an interrupted log line, and incomplete input (D-014). Each except
+  incomplete input has a `critical` flag in `filtering_rules.yaml`; without
+  it the rule is critical and the tool warns. Incomplete input is always
+  written first.
+- **Critical findings:** the log lines that a keyword in the `must_show`
+  list matches, and the log lines found by a static rule with the flag
+  set. A log line whose log level is ERROR is not a critical finding by
+  itself.
+- **Static findings:** the log lines found by a static rule without the
+  flag.
 
-**Why:** The tool exists to find what went wrong. A setting or flag written
-for one purpose can hide something by mistake that nobody foresaw when it was
-written. A report that silently leaves out something the user asked to
-always see cannot be trusted, which makes the tool pointless.
+Nothing can hide them: not a filter list, the `ignore` list or a flag typed
+on the command line. When a filter list or a flag would have hidden one, it
+is shown anyway, and the report states that there is a conflict and which
+list or flag caused it. A log line stops being a critical finding only when
+its keyword is removed from `must_show` or the `critical` flag of its static
+rule is cleared; a static finding is still always shown.
+
+**Why:** The tool exists to find what went wrong. A filter list or flag
+written for one purpose can hide something by mistake that nobody foresaw
+when it was written. A report that silently leaves out something the user
+asked to always see cannot be trusted, which makes the tool pointless.
 
 **Consequences:**
 
 - Every mechanism that selects or hides log lines is checked against this
   rule when it is built, and gets a case in
-  `tests/test_critical_findings.py`, which runs in CI.
+  `tests/test_always_shown.py`, which runs in CI.
 
-**Changed (2026-12-04):** the group was cut back with the scope. ERROR log
-lines and the other suspicious events left the group; format errors, damaged
-log lines and configured findings return when those features do.
+**Changed (2026-12-04):** the log lines that are always shown were cut back
+with the scope. ERROR log lines are no longer always shown by themselves.
 
-**Changed (2026-12-05):** the always-show group was renamed critical
-findings, with the critical finding list and the built-in critical findings
-as its two parts.
+**Changed (2026-12-05):** "critical findings" covered everything that is
+always shown. It now means only log lines that the `critical_findings` list
+matches; what the tool finds without a keyword is a static finding.
+
+**Changed (2026-12-06):** the lists were renamed so that their names say
+what they do: `critical_findings` became `must_show` and `findings` became
+`show`. "Finding" now names a result, not a list. The built-in list became
+the static rules, which are code rather than keywords.
+
+**Changed (2026-12-06):** critical findings were only log lines that
+`must_show` matches. A `critical` flag per static rule now also puts that
+rule's log lines among the critical findings, with critical as the default
+when the flag is missing, so nothing new is presented as less serious by
+mistake. The values that count as log levels moved into the
+`accepted_log_levels` list, and `log_levels` became `show_log_levels`.
+
+**Changed (2026-12-06):** a conflict is now also stated when
+`show_log_levels` shows a log line that `ignore` matches, not only for
+critical findings and static findings. The rule for log lines without a log
+level was split into a missing and an invalid log level, each with its own
+`critical` flag. Incomplete input lost its flag: it is always written before
+everything else.
