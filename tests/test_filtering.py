@@ -23,9 +23,11 @@ RULES = FilteringRules(
         embedded_log_level=False,
         invalid_timestamp=False,
         interrupted_log_line=True,
+        missing_end_of_file=True,
     ),
     effective_level=EffectiveLevelRule(": ", "[", "]"),
     timestamp=TimestampRule(1),
+    log_request=KeywordList("log_request", ("fetched",), case_sensitive=True),
 )
 
 

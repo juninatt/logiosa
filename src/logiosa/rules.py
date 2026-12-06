@@ -9,9 +9,10 @@ group of keywords in square brackets, such as ``[failed, FAILED, Failed]``;
 every keyword in a group counts on its own.
 
 log_format.yaml, in the same folder, says how the log files are written:
-the ``effective_level`` rule that finds the log line's own log level and the
-``timestamp`` rule that says where the timestamp stands. It changes only
-when the log format changes.
+the ``effective_level`` rule that finds the log line's own log level, the
+``timestamp`` rule that says where the timestamp stands, and the
+``log_request`` list that recognises the log request ending the log file of
+the day the logs were fetched. It changes only when the log format changes.
 
 Mistakes in either file stop the run with a message that says what is wrong and
 where. A misspelled name must never make a list or a setting disappear
@@ -36,6 +37,7 @@ _STATIC_RULES = (
     "embedded_log_level",
     "invalid_timestamp",
     "interrupted_log_line",
+    "missing_end_of_file",
 )
 _FILTERING_NAMES = (
     *_KEYWORD_LISTS,
@@ -43,7 +45,8 @@ _FILTERING_NAMES = (
     "show_log_levels",
     "static_rules",
 )
-_LOG_FORMAT_NAMES = ("effective_level", "timestamp")
+_LOG_REQUEST = "log_request"
+_LOG_FORMAT_NAMES = ("effective_level", "timestamp", _LOG_REQUEST)
 
 LOG_FORMAT_FILE = "log_format.yaml"
 
@@ -117,6 +120,7 @@ class CriticalFlags:
         invalid_timestamp: The rule for log lines whose timestamp is missing
             or cannot be read.
         interrupted_log_line: The rule for interrupted log lines.
+        missing_end_of_file: The rule for log files that lack their end.
     """
 
     missing_log_level: bool
@@ -124,6 +128,7 @@ class CriticalFlags:
     embedded_log_level: bool
     invalid_timestamp: bool
     interrupted_log_line: bool
+    missing_end_of_file: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +147,8 @@ class FilteringRules:
             effective log level.
         timestamp: The rule from log_format.yaml that says where the
             timestamp stands.
+        log_request: The keywords from log_format.yaml that recognise the
+            log request.
     """
 
     must_show: KeywordList
@@ -152,6 +159,7 @@ class FilteringRules:
     critical: CriticalFlags
     effective_level: EffectiveLevelRule
     timestamp: TimestampRule
+    log_request: KeywordList
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,6 +205,7 @@ class _StaticRulesFile(_Strict):
     embedded_log_level: _StaticRuleFile | None = None
     invalid_timestamp: _StaticRuleFile | None = None
     interrupted_log_line: _StaticRuleFile | None = None
+    missing_end_of_file: _StaticRuleFile | None = None
 
 
 class _RulesFile(_Strict):
@@ -211,6 +220,7 @@ class _RulesFile(_Strict):
 class _LogFormatFile(_Strict):
     effective_level: _EffectiveLevelFile
     timestamp: _TimestampFile
+    log_request: _KeywordListFile
 
 
 def load_filtering_rules(path: Path) -> LoadedRules:
@@ -249,6 +259,10 @@ def load_filtering_rules(path: Path) -> LoadedRules:
         for name in _KEYWORD_LISTS
         if getattr(parsed, name).case_sensitive is None
     ]
+    if log_format.log_request.case_sensitive is None:
+        warnings.append(
+            f"{_LOG_REQUEST}: case_sensitive is missing; the list is case-sensitive"
+        )
     static_rules = parsed.static_rules or _StaticRulesFile()
     flags: dict[str, bool] = {}
     for name in _STATIC_RULES:
@@ -271,6 +285,7 @@ def load_filtering_rules(path: Path) -> LoadedRules:
             rule.after, rule.brackets[0], rule.brackets[1]
         ),
         timestamp=TimestampRule(log_format.timestamp.word),
+        log_request=_keyword_list(_LOG_REQUEST, log_format.log_request),
     )
     return LoadedRules(rules, tuple(warnings))
 
@@ -278,10 +293,15 @@ def load_filtering_rules(path: Path) -> LoadedRules:
 def _load_log_format(path: Path) -> _LogFormatFile:
     """Read and check log_format.yaml."""
     data = _read(path)
+    problems = _keyword_problems(_LOG_REQUEST, _raw_keywords(data, _LOG_REQUEST))
     try:
-        return _LogFormatFile.model_validate(data)
+        parsed = _LogFormatFile.model_validate(data)
     except ValidationError as error:
-        _fail(path, [_describe(e, _LOG_FORMAT_NAMES) for e in error.errors()])
+        described = [_describe(e, _LOG_FORMAT_NAMES) for e in error.errors()]
+        _fail(path, described + problems)
+    if problems:
+        _fail(path, problems)
+    return parsed
 
 
 def _read(path: Path) -> object:
@@ -392,7 +412,7 @@ def _expected_section(
             f"the file: must hold the names {', '.join(names[:-1])} and "
             f"{names[-1]}, each followed by a colon"
         )
-    if loc[0] in _KEYWORD_LISTS:
+    if loc[0] in (*_KEYWORD_LISTS, _LOG_REQUEST):
         return (
             f"{where}: must have case_sensitive and keywords under it, for "
             f"example {where}: {{case_sensitive: true, keywords: [a, b]}}"
@@ -416,7 +436,7 @@ def _allowed_names(loc: tuple[object, ...], names: tuple[str, ...]) -> str:
     """Name what may stand at the level of the last part of ``loc``."""
     if len(loc) <= 1:
         return ", ".join(names)
-    if loc[0] in _KEYWORD_LISTS:
+    if loc[0] in (*_KEYWORD_LISTS, _LOG_REQUEST):
         return "case_sensitive, match_part_of_words, keywords"
     if loc[0] == "static_rules":
         return ", ".join(_STATIC_RULES) if len(loc) == 2 else "critical"

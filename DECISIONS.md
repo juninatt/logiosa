@@ -64,7 +64,8 @@ run, whatever the filter lists or the flags.
   `filtering_rules.yaml`. They find a log line with a missing log level, a
   log line with an invalid log level, a log line with an embedded log
   level, a log line whose timestamp is missing or cannot be read (D-016),
-  an interrupted log line (D-018), and incomplete input (D-014). Each except
+  an interrupted log line (D-018), a log file that lacks its end (D-020),
+  and incomplete input (D-014). Each except
   incomplete input has a `critical` flag in `filtering_rules.yaml`; without
   it the rule is critical and the tool warns. Incomplete input is always
   written first.
@@ -186,8 +187,8 @@ bytes used to be replaced without notice when the file was read.
 
 - A file copied while it is still being written gets `no line ending` on
   its last log line.
-- A log file that lacks its end, without any interrupted log line, is not
-  found yet.
+- A log file that lacks its end, without any interrupted log line, is
+  found by D-020.
 
 ## D-019 The log format is described in log_format.yaml (2026-12-06)
 
@@ -206,3 +207,28 @@ changes, and one log format can serve several sets of filter lists.
 
 - A `filtering_rules.yaml` that still holds `effective_level` or
   `timestamp` stops the run; the two sections move to `log_format.yaml`.
+
+## D-020 A log file that lacks its end is a static finding (2026-12-06)
+
+**Decision:** A log file covers a single day and ends either with the log
+request that fetched the logs, or at the end of the day. It ends with the
+log request when a log line that the `log_request` list in
+`log_format.yaml` matches has a timestamp at most 60 seconds before the last
+timestamp of the file. It reaches the end of the day when its last
+timestamp is 23:55:00 UTC or later. A log file that ends neither way is
+found by the static rule `missing_end_of_file`, on its last log line, and
+is shown whatever the time period. Each log file is checked on its own.
+
+**Why:** A log file that stops early means that log lines are missing.
+Something is written at least every 5 minutes, also at night. The words of
+the log request belong to the system that writes the logs, so they stand in
+`log_format.yaml`, never in the code. The finding belongs to the file, not
+to a time of day, so a time period must not hide it.
+
+**Consequences:**
+
+- A log file without any readable timestamp is not checked; its log lines
+  are found by `invalid_timestamp`.
+- An empty `log_request` list means that the newest log file always gets
+  the finding.
+- Comparing several log files by their timestamps comes later.

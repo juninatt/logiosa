@@ -22,7 +22,7 @@ without it a keyword matches whole words only.
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from logiosa.levels import LogLevelFinder, LogLevels
 from logiosa.rules import FilteringRules, KeywordList
@@ -66,6 +66,8 @@ class Decision:
         ignored: Every ``ignore`` keyword that matched the log line.
         levels: The effective log level and embedded log levels found.
         timestamp: The timestamp of the log line.
+        log_request: True when the ``log_request`` list in log_format.yaml
+            matches the log line.
     """
 
     shown: bool
@@ -74,6 +76,7 @@ class Decision:
     ignored: tuple[Match, ...]
     levels: LogLevels
     timestamp: Timestamp
+    log_request: bool = False
 
     @property
     def conflicts(self) -> tuple[Match, ...]:
@@ -98,6 +101,7 @@ class LogLineFilter:
         self._must_show = _KeywordMatcher(rules.must_show)
         self._show = _KeywordMatcher(rules.show)
         self._ignore = _KeywordMatcher(rules.ignore)
+        self._log_request = _KeywordMatcher(rules.log_request)
         self._show_log_levels = frozenset(rules.show_log_levels)
         self._critical = rules.critical
 
@@ -177,6 +181,26 @@ class LogLineFilter:
             ignored=tuple(Match("ignore", keyword) for keyword in ignore),
             levels=levels,
             timestamp=timestamp,
+            log_request=bool(self._log_request.matches((text,))),
+        )
+
+    def lacking_end(self, decision: Decision, missing: str) -> Decision:
+        """Add the static rule ``missing_end_of_file`` to a decision.
+
+        Args:
+            decision: The decision for the last log line of a log file that
+                lacks its end.
+            missing: What the log file lacks, for the report.
+
+        Returns:
+            The decision, shown, with the match added, and critical when the
+            rule's ``critical`` flag is set.
+        """
+        return replace(
+            decision,
+            shown=True,
+            critical=decision.critical or self._critical.missing_end_of_file,
+            matches=(*decision.matches, Match("missing_end_of_file", missing)),
         )
 
 

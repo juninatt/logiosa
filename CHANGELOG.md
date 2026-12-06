@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The static rule `interrupted_log_line` finds a log line with a second
   timestamp of the same form later on it, with bytes that are not valid
   UTF-8 or NUL bytes, or that is the last of its file without a line ending.
+- The static rule `missing_end_of_file` finds a log file that neither ends
+  with the log request, recognised by the `log_request` list in
+  `log_format.yaml`, nor reaches 23:55 UTC. It is shown on the last log line
+  of the file, whatever the time period.
 - `lo scan --from` and `--to` read only the log lines of a time period, given
   as clock times in UTC. The summary counts the critical findings, static
   findings and other log lines outside it.

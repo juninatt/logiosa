@@ -45,6 +45,11 @@ _FINDS = {
         "of the same form later on the log line, bytes that are not valid "
         "UTF-8 or NUL bytes, or a last log line of a file without a line ending"
     ),
+    "missing_end_of_file": (
+        "a log file that lacks its end, found on its last log line: no log "
+        "request from the log_request list in log_format.yaml within the last "
+        "60 seconds, and a last timestamp before 23:55 UTC"
+    ),
 }
 
 
