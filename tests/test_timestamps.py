@@ -73,3 +73,35 @@ def test_log_line_with_fewer_words_than_the_rule_names_has_no_timestamp() -> Non
     reader = TimestampReader(TimestampRule(2))
 
     assert reader.read("2026-01-01T08:15:02Z").word is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "2026-01-01T08:00:01.000000+0000 quillon: [INFO] bram"
+        "2026-01-01T08:00:02.000000+0000 quillon: [INFO] ready",
+        "2026-01-01T08:00:01.000000+0000 quillon: [INFO] bramble "
+        "2026-01-01T08:00:02.000000+0000",
+        "2026-01-01T08:00:01 quillon: [INFO] bram2026-12-31T23:59:59 ready",
+    ],
+    ids=["inside a word", "at the end", "other form"],
+)
+def test_second_timestamp_of_the_same_form_is_found(text: str) -> None:
+    assert READER.read(text).second_timestamp
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "2026-01-01T08:00:01.000000+0000 quillon: [INFO] ready",
+        "2026-01-01T08:00:01.000000+0000 quillon: [INFO] valid until "
+        "2027-01-01T00:00:00Z",
+        "2026-01-01T08:00:01.000000+0000 quillon: [INFO] at 2026-01-01T08:00:02",
+        "2026-01-01T08:00:01.000000+0000 quillon: [INFO] 12026-01-01T08:00:02"
+        ".000000+0000",
+        "quillon: [INFO] 2026-01-01T08:00:01 2026-01-01T08:00:02",
+    ],
+    ids=["none", "other form", "shorter form", "more digits", "no own timestamp"],
+)
+def test_other_timestamps_are_not_a_second_timestamp(text: str) -> None:
+    assert not READER.read(text).second_timestamp

@@ -254,6 +254,32 @@ def test_ignore_cannot_hide_a_static_finding_without_the_critical_flag(
     assert decision.conflicts
 
 
+@pytest.mark.parametrize("ignore", _IGNORE_ALL, ids=["exact", "any case", "part"])
+@pytest.mark.parametrize(
+    ("text", "broken_bytes", "line_ending"),
+    [
+        (
+            "2026-01-01T08:00:01 quillon: [INFO] bram2026-01-01T08:00:02 quillon:",
+            False,
+            True,
+        ),
+        ("2026-01-01T08:00:01 quillon: [INFO] bram�", True, True),
+        ("2026-01-01T08:00:01 quillon: [INFO] bram", False, False),
+    ],
+    ids=["second timestamp", "broken bytes", "no line ending"],
+)
+def test_ignore_cannot_hide_an_interrupted_log_line(
+    ignore: KeywordList, text: str, broken_bytes: bool, line_ending: bool
+) -> None:
+    decision = _filter(ignore).decide(
+        text, broken_bytes=broken_bytes, line_ending=line_ending
+    )
+
+    assert decision.shown
+    assert not decision.critical
+    assert decision.conflicts
+
+
 # Writing the result
 
 
@@ -279,9 +305,15 @@ def test_lo_scan_writes_every_critical_and_static_finding(
     (tmp_path / "a.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
     data = gzip.compress(b"2026-01-01T08:00:09 quillon: [INFO] bramble\n" * 50)
     (tmp_path / "b.log.gz").write_bytes(data[: len(data) // 2])
+    (tmp_path / "c.log").write_bytes(
+        b"2026-01-01T08:00:01 quillon: [INFO] bram2026-01-01T08:00:02 quillon:\n"
+        b"2026-01-01T08:00:03 quillon: [INFO] bram\xff\n"
+        b"2026-01-01T08:00:04 quillon: [INFO] bramble\n"
+        b"2026-01-01T08:00:05 quillon: [INFO] bram"
+    )
     monkeypatch.chdir(tmp_path)
 
-    result = CliRunner().invoke(app, ["scan", "a.log", "b.log.gz"])
+    result = CliRunner().invoke(app, ["scan", "a.log", "b.log.gz", "c.log"])
 
     assert result.exit_code == 0, result.output
     output = result.output.splitlines()
@@ -289,6 +321,8 @@ def test_lo_scan_writes_every_critical_and_static_finding(
     for number, line in enumerate(lines[:-1], start=1):
         assert f"  a.log:{number}  {line}" in output
     assert f"  a.log:7  {lines[-1]}" not in output
+    shown = {line.split()[0] for line in output if line.startswith("  c.log:")}
+    assert shown == {"c.log:1", "c.log:2", "c.log:4"}
 
 
 # The time period, the only exception: log lines outside it are counted

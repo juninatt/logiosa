@@ -64,7 +64,7 @@ run, whatever the filter lists or the flags.
   `filtering_rules.yaml`. They find a log line with a missing log level, a
   log line with an invalid log level, a log line with an embedded log
   level, a log line whose timestamp is missing or cannot be read (D-016),
-  an interrupted log line, and incomplete input (D-014). Each except
+  an interrupted log line (D-018), and incomplete input (D-014). Each except
   incomplete input has a `critical` flag in `filtering_rules.yaml`; without
   it the rule is critical and the tool warns. Incomplete input is always
   written first.
@@ -166,3 +166,27 @@ notice.
 - The time period is the only exception to D-015.
 - Log files from several days in one run are not handled yet: only the
   time of day is compared.
+
+## D-018 Three signs of an interrupted log line (2026-12-06)
+
+**Decision:** The static rule `interrupted_log_line` finds a log line with
+any of three signs, each stated on the `matched:` line:
+
+- `second timestamp`: a timestamp of the same form as the log line's own
+  stands later on it, so the log line was cut off and the next one was
+  written on after it;
+- `broken bytes`: the log line holds bytes that are not valid UTF-8, or NUL
+  bytes;
+- `no line ending`: the last log line of a file has no line ending.
+
+**Why:** Each sign is certain and needs no setting: none of them occurs in
+a complete log file. The form is compared, not just any timestamp, so a
+date written in a message, such as an expiry date, does not count. Broken
+bytes used to be replaced without notice when the file was read.
+
+**Consequences:**
+
+- A file copied while it is still being written gets `no line ending` on
+  its last log line.
+- A log file that lacks its end, without any interrupted log line, is not
+  found yet.

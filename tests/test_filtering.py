@@ -154,6 +154,33 @@ def test_invalid_timestamp_with_the_critical_flag_makes_a_critical_finding() -> 
     assert _decide("quillon: [INFO] ready", rules).critical
 
 
+def test_interrupted_log_line_states_each_sign() -> None:
+    decision = LogLineFilter(RULES).decide(
+        "2026-01-01T08:00:01 quillon: [INFO] bram2026-01-01T08:00:02 quillon:",
+        broken_bytes=True,
+        line_ending=False,
+    )
+
+    assert decision.shown
+    assert decision.critical
+    assert decision.matches == (
+        Match("interrupted_log_line", "second timestamp"),
+        Match("interrupted_log_line", "broken bytes"),
+        Match("interrupted_log_line", "no line ending"),
+    )
+
+
+def test_interrupted_log_line_without_the_critical_flag_is_a_static_finding() -> None:
+    rules = replace(RULES, critical=replace(RULES.critical, interrupted_log_line=False))
+
+    decision = LogLineFilter(rules).decide(
+        "2026-01-01T08:00:01 quillon: [INFO] ready", line_ending=False
+    )
+
+    assert decision.shown
+    assert not decision.critical
+
+
 def test_error_is_not_a_critical_finding_by_itself() -> None:
     decision = _decide("2026-01-01T08:00:01 quillon: [ERROR] ready")
 

@@ -7,15 +7,22 @@ written in ISO 8601 with a date and a time of day, such as
 a timestamp without one is read as UTC. Every timestamp is turned into UTC.
 
 A log line whose timestamp is missing or cannot be read is found by the
-static rule ``invalid_timestamp``.
+static rule ``invalid_timestamp``. A log line that holds a second timestamp
+of the same form after its own was cut off, and the next log line was
+written on after it; the static rule ``interrupted_log_line`` finds it.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import islice
 
 from logiosa.rules import TimestampRule
 
 _TIME_SEPARATOR = "T"
+_WORD = re.compile(r"\S+")
+_DIGITS = re.compile(r"(\d+)")
+_ANY_DIGIT_AS_ZERO = str.maketrans("123456789", "000000000")
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,10 +34,13 @@ class Timestamp:
             line has fewer words.
         time: The timestamp in UTC, or None when it is missing or cannot be
             read.
+        second_timestamp: True when a timestamp of the same form stands
+            later on the log line.
     """
 
     word: str | None
     time: datetime | None
+    second_timestamp: bool = False
 
     @property
     def is_invalid(self) -> bool:
@@ -48,6 +58,7 @@ class TimestampReader:
             rule: Where the timestamp stands on a log line.
         """
         self._word = rule.word
+        self._forms: dict[str, re.Pattern[str]] = {}
 
     def read(self, text: str) -> Timestamp:
         """Read the timestamp of one log line.
@@ -56,13 +67,42 @@ class TimestampReader:
             text: The log line without its line ending.
 
         Returns:
-            The word where the timestamp belongs and the timestamp in UTC.
+            The word where the timestamp belongs, the timestamp in UTC, and
+            whether a second timestamp of the same form follows it.
         """
-        words = text.split(maxsplit=self._word)
-        if len(words) < self._word:
+        found = next(islice(_WORD.finditer(text), self._word - 1, None), None)
+        if found is None:
             return Timestamp(None, None)
-        word = words[self._word - 1]
-        return Timestamp(word, _parse(word))
+        word = found.group()
+        time = _parse(word)
+        if time is None:
+            return Timestamp(word, None)
+        second = self._form(word).search(text, found.end()) is not None
+        return Timestamp(word, time, second)
+
+    def _form(self, word: str) -> re.Pattern[str]:
+        """Return a pattern for timestamps written in the same form as ``word``.
+
+        Every run of digits may hold other digits of the same count; every
+        other character must be the same, so ``2026-01-01T08:00:01+0000``
+        has the form ``dddd-dd-ddTdd:dd:dd+dddd``.
+
+        A readable timestamp starts with the digits of the year followed by
+        a separator. The pattern starts at that separator and looks back for
+        the digits before it, so the search can skip quickly to it.
+        """
+        form = word.translate(_ANY_DIGIT_AS_ZERO)
+        pattern = self._forms.get(form)
+        if pattern is None:
+            digits, separator, *rest = [
+                rf"\d{{{len(part)}}}" if part.isdigit() else re.escape(part)
+                for part in _DIGITS.split(word)
+                if part
+            ]
+            start = rf"{separator}(?<=(?<!\d){digits}{separator})"
+            pattern = re.compile(rf"{start}{''.join(rest)}(?!\d)")
+            self._forms[form] = pattern
+        return pattern
 
 
 def _parse(word: str) -> datetime | None:

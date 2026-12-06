@@ -108,7 +108,9 @@ Critical findings and static findings are shown **always**.
   a value from `accepted_log_levels` as a whole word, in any letter case,
   anywhere except in the brackets where the effective log level belongs; a
   log line whose timestamp is missing or cannot be read; an interrupted log
-  line; and incomplete input.
+  line (a second timestamp of the same form later on the log line, broken
+  bytes, or a last log line without a line ending, D-018); and incomplete
+  input.
 - Each static rule except incomplete input has a `critical` flag in
   `filtering_rules.yaml`. When it is missing, the rule is critical and the
   tool warns. Incomplete input is always written first.

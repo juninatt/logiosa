@@ -5,7 +5,9 @@ the input does not matter. Log lines are split on ``\n`` only, and a trailing
 ``\r`` is removed, so files with Windows line endings read the same as files
 with Unix line endings. Bytes that are not valid UTF-8 are replaced instead of
 stopping the run, so one damaged log line does not stop the rest from being
-read.
+read; such bytes, and NUL bytes, are recorded on the log line, and so is a
+last log line without a line ending. Both are signs of an interrupted log
+line.
 
 Gzip files are recognised by their content, not their name, and are
 decompressed while they are read. Zip archives are also recognised by their
@@ -46,11 +48,17 @@ class LogLine:
         text: The log line without its line ending.
         source: The file the log line was read from, as shown to the user.
         line_no: The 1-based line number within that file.
+        broken_bytes: True when the log line held bytes that are not valid
+            UTF-8, or NUL bytes.
+        line_ending: False when the log line is the last of its file and
+            has no line ending.
     """
 
     text: str
     source: str
     line_no: int
+    broken_bytes: bool = False
+    line_ending: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,8 +234,7 @@ def _read_file(
             )
             for chunk in stream:
                 line_no += 1
-                text = chunk.decode("utf-8", errors="replace").removesuffix("\n")
-                yield LogLine(text.removesuffix("\r"), source, line_no)
+                yield _log_line(chunk, source, line_no)
     except (gzip.BadGzipFile, zipfile.BadZipFile, EOFError, zlib.error):
         yield IncompleteInput(
             source,
@@ -235,6 +242,19 @@ def _read_file(
             "the compressed data is damaged or incomplete; log lines after "
             f"line {line_no} could not be read",
         )
+
+
+def _log_line(chunk: bytes, source: str, line_no: int) -> LogLine:
+    """Turn the bytes of one log line into a log line, noting any damage."""
+    line_ending = chunk.endswith(b"\n")
+    try:
+        text = chunk.decode("utf-8")
+        broken_bytes = b"\x00" in chunk
+    except UnicodeDecodeError:
+        text = chunk.decode("utf-8", errors="replace")
+        broken_bytes = True
+    text = text.removesuffix("\n").removesuffix("\r")
+    return LogLine(text, source, line_no, broken_bytes, line_ending)
 
 
 def _is_hidden_member(name: str) -> bool:
