@@ -10,7 +10,7 @@ import typer
 from logiosa import __version__
 
 app = typer.Typer(
-    name="wl",
+    name="logiosa",
     help="Lift the important log lines out of noisy logs.",
     no_args_is_help=True,
     add_completion=False,

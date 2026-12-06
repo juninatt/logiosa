@@ -2,7 +2,7 @@
 
 The name is a pun on a well-known levitation charm: the tool lifts the
 important log lines above the noise. The command is `logiosa`, with the short
-alias `wl`. Documentation uses `wl`.
+alias `lo`. Documentation uses `lo`.
 
 Architecture and logic decisions are recorded in `DECISIONS.md`.
 
@@ -96,7 +96,7 @@ Critical findings and static findings are shown **always**.
 ## 6. Tech stack and layout
 
 - Python 3.11+, `pyproject.toml`, `src/` layout, import package
-  `logiosa`, console scripts `logiosa` and `wl`.
+  `logiosa`, console scripts `logiosa` and `lo`.
 - uv for development (with `uv.lock`); installable with plain `pip install .`.
 - Typer, Rich, PyYAML with pydantic.
 - Google-style docstrings on all public code in `src/`, enforced by ruff.

@@ -26,7 +26,7 @@ dependencies = [
 
 [project.scripts]
 logiosa = "logiosa.cli:app"
-wl = "logiosa.cli:app"
+lo = "logiosa.cli:app"
 
 [dependency-groups]
 dev = [

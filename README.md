@@ -4,7 +4,7 @@
 
 A command-line tool that lifts the important lines out of noisy logs.
 
-> **Status:** early development. Only `wl --version` works so far. The
+> **Status:** early development. Only `lo --version` works so far. The
 > design decisions are in [DECISIONS.md](DECISIONS.md).
 
 ## Planned first
@@ -43,7 +43,7 @@ With pip:
 pip install git+https://github.com/juninatt/logiosa
 ```
 
-Both install the command `logiosa` and its short alias `wl`.
+Both install the command `logiosa` and its short alias `lo`.
 
 ## Development
 
