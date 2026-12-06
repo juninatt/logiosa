@@ -28,11 +28,20 @@ static_rules:
   embedded_log_level: {critical: false}
   invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
+  missing_end_of_file: {critical: true}
+"""
+
+LOG_FORMAT = """\
 effective_level:
   after: ": "
   brackets: "[]"
 timestamp:
   word: 1
+
+# Recognises the log request. Change only if the log format changes.
+log_request:
+  case_sensitive: true
+  keywords: [fetched]
 """
 
 LOG = """\
@@ -43,12 +52,14 @@ LOG = """\
 2026-01-01T08:00:05 quillon: [WARN] disk at 91 %
 2026-01-01T08:00:06 quillon: [NOTICE] ready
 2026-01-01T08:00:07 quillon: [DEBUG] timeout in bramble
+2026-01-01T08:00:08 quillon: [INFO] logs fetched
 """
 
 
 @pytest.fixture
 def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / "filtering_rules.yaml").write_text(RULES, encoding="utf-8")
+    (tmp_path / "log_format.yaml").write_text(LOG_FORMAT, encoding="utf-8")
     (tmp_path / "a.log").write_text(LOG, encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     return tmp_path
@@ -86,14 +97,14 @@ def test_writes_the_groups_in_order_with_matches_and_conflicts(folder: Path) -> 
         "  a.log:5  2026-01-01T08:00:05 quillon: [WARN] disk at 91 %",
         "    matched: show_log_levels WARN",
         "",
-        "Read 7 log lines from 1 file: 2 critical findings, 1 static finding, "
+        "Read 8 log lines from 1 file: 2 critical findings, 1 static finding, "
         "1 finding, 1 selected by show_log_levels.",
     ]
 
 
 def test_empty_groups_are_written_as_none(folder: Path) -> None:
     (folder / "a.log").write_text(
-        "2026-01-01T08:00:01 quillon: [INFO] ready\n", encoding="utf-8"
+        "2026-01-01T23:59:01 quillon: [INFO] ready\n", encoding="utf-8"
     )
 
     lines = _scan("a.log")
@@ -131,12 +142,26 @@ def test_rules_option_names_another_file(
         RULES.replace("show_log_levels: [WARN]", "show_log_levels: []"),
         encoding="utf-8",
     )
+    (other / "log_format.yaml").write_text(LOG_FORMAT, encoding="utf-8")
     (folder / "filtering_rules.yaml").unlink()
+    (folder / "log_format.yaml").unlink()
 
     lines = _scan("a.log", "--rules", str(rules))
 
     assert "Selected by show_log_levels (0)" in lines
     assert (other / "static_rules.yaml").is_file()
+
+
+def test_missing_log_format_file_stops_and_says_where_it_looked(
+    folder: Path,
+) -> None:
+    (folder / "log_format.yaml").unlink()
+
+    result = runner.invoke(app, ["scan", "a.log"])
+
+    assert result.exit_code == 2
+    assert str(folder / "log_format.yaml") in result.output
+    assert "cannot be read" in result.output
 
 
 def test_missing_rules_file_stops_and_says_where_it_looked(folder: Path) -> None:
@@ -181,6 +206,7 @@ def test_writes_static_rules_yaml_next_to_filtering_rules(folder: Path) -> None:
         "embedded_log_level",
         "invalid_timestamp",
         "interrupted_log_line",
+        "missing_end_of_file",
         "incomplete_input",
     ]
     assert summary["embedded_log_level"]["critical"] is False
@@ -237,10 +263,10 @@ def test_time_period_reads_only_the_log_lines_inside_it(folder: Path) -> None:
     shown = [line for line in lines if line.startswith("  a.log:")]
     assert [line.split()[0] for line in shown] == ["a.log:3", "a.log:4", "a.log:5"]
     assert lines[-2:] == [
-        "Read 7 log lines from 1 file: 0 critical findings, 1 static finding, "
+        "Read 8 log lines from 1 file: 0 critical findings, 1 static finding, "
         "1 finding, 1 selected by show_log_levels.",
         "Outside the time period --from 08:00:03 --to 08:00:05: 2 critical "
-        "findings, 0 static findings, 2 other log lines.",
+        "findings, 0 static findings, 3 other log lines.",
     ]
 
 
@@ -265,3 +291,39 @@ def test_time_period_that_cannot_be_used_stops(
 
     assert result.exit_code == 2
     assert problem in result.output
+
+
+# A log file that lacks its end
+
+
+def test_log_file_that_lacks_its_end_is_found_on_its_last_log_line(
+    folder: Path,
+) -> None:
+    (folder / "a.log").write_text(
+        LOG.replace("logs fetched", "ready"), encoding="utf-8"
+    )
+
+    lines = _scan("a.log")
+
+    last = lines.index("  a.log:8  2026-01-01T08:00:08 quillon: [INFO] ready")
+    assert lines[last + 1] == (
+        "    matched: missing_end_of_file no log request and before 23:55"
+    )
+    assert (
+        lines.index("Critical findings (3)") < last < lines.index("Static findings (1)")
+    )
+
+
+def test_log_file_that_lacks_its_end_is_shown_whatever_the_time_period(
+    folder: Path,
+) -> None:
+    (folder / "a.log").write_text(
+        LOG.replace("logs fetched", "ready"), encoding="utf-8"
+    )
+
+    lines = _scan("a.log", "--to", "08:00:01")
+
+    assert "  a.log:8  2026-01-01T08:00:08 quillon: [INFO] ready" in lines
+    assert lines[-1].endswith(
+        ": 2 critical findings, 1 static finding, 3 other log lines."
+    )

@@ -57,12 +57,12 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   the values in the `accepted_log_levels` list, such as ERROR, WARN, INFO
   and DEBUG, are effective log levels. A log line without `: ` takes the
   first brackets with an accepted value. The rule that finds the effective
-  log level lives in `filtering_rules.yaml`, apart from the filter lists.
+  log level lives in `log_format.yaml`, next to `filtering_rules.yaml`
+  (D-019).
 - **Timestamp:** the first word of the log line, in ISO 8601 with a date
   and a time of day, read in UTC (`src/logiosa/timestamps.py`). A
   timestamp without a time zone is read as UTC. Which word holds it is the
-  `timestamp` rule in `filtering_rules.yaml`, next to the effective level
-  rule.
+  `timestamp` rule in `log_format.yaml`.
 - **Log level filtering:** the `show_log_levels` list selects which
   effective log levels are shown; an empty list selects none. It works
   independently of the keyword lists: a log line it selects is shown even
@@ -81,7 +81,8 @@ docstrings, all Markdown files, commit messages, CLI help and output.
     finding or a log line that `show_log_levels` selects.
 
 - **Command:** `lo scan` takes the input and reads `filtering_rules.yaml`
-  from the current folder or from `--rules`; a missing file stops the run.
+  from the current folder or from `--rules`, and `log_format.yaml` from the
+  same folder; a missing file stops the run.
   Output order: incomplete input, warnings, skipped files, then the groups
   critical findings, static findings, findings and "selected by
   show_log_levels", then a summary (`src/logiosa/scan.py`,
@@ -109,8 +110,9 @@ Critical findings and static findings are shown **always**.
   anywhere except in the brackets where the effective log level belongs; a
   log line whose timestamp is missing or cannot be read; an interrupted log
   line (a second timestamp of the same form later on the log line, broken
-  bytes, or a last log line without a line ending, D-018); and incomplete
-  input.
+  bytes, or a last log line without a line ending, D-018); a log file
+  that lacks its end, found on its last log line and shown whatever the
+  time period (D-020); and incomplete input.
 - Each static rule except incomplete input has a `critical` flag in
   `filtering_rules.yaml`. When it is missing, the rule is critical and the
   tool warns. Incomplete input is always written first.

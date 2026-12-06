@@ -33,29 +33,37 @@ static_rules:
   embedded_log_level: {critical: false}
   invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
+  missing_end_of_file: {critical: true}
+"""
 
-# Finds the effective log level. Change only if the format of the log
-# files changes.
+FORMAT = """\
+# Finds the effective log level. Change only if the log format changes.
 effective_level:
   after: ": "
   brackets: "[]"
 
-# Where the timestamp stands. Change only if the format of the log files
-# changes.
+# Where the timestamp stands. Change only if the log format changes.
 timestamp:
   word: 1
+
+# Recognises the log request. Change only if the log format changes.
+log_request:
+  case_sensitive: true
+  keywords: [fetched]
 """
 
 
-def _write(tmp_path: Path, text: str) -> Path:
+def _write(tmp_path: Path, text: str, log_format: str = FORMAT) -> Path:
+    """Write filtering_rules.yaml, and log_format.yaml next to it."""
+    (tmp_path / "log_format.yaml").write_text(log_format, encoding="utf-8")
     path = tmp_path / "filtering_rules.yaml"
     path.write_text(text, encoding="utf-8")
     return path
 
 
-def _load_error(tmp_path: Path, text: str) -> str:
+def _load_error(tmp_path: Path, text: str, log_format: str = FORMAT) -> str:
     with pytest.raises(RulesError) as caught:
-        load_filtering_rules(_write(tmp_path, text))
+        load_filtering_rules(_write(tmp_path, text, log_format))
     return str(caught.value)
 
 
@@ -84,9 +92,11 @@ def test_reads_every_list_and_rule(tmp_path: Path) -> None:
         embedded_log_level=False,
         invalid_timestamp=True,
         interrupted_log_line=True,
+        missing_end_of_file=True,
     )
     assert rules.effective_level == EffectiveLevelRule(": ", "[", "]")
     assert rules.timestamp == TimestampRule(1)
+    assert rules.log_request == KeywordList("log_request", ("fetched",), True)
     assert loaded.warnings == ()
 
 
@@ -120,8 +130,9 @@ def test_misspelled_list_name_stops_with_the_allowed_names(tmp_path: Path) -> No
     assert "ignroe: unknown name" in message
     assert (
         "must_show, show, ignore, accepted_log_levels, show_log_levels, "
-        "static_rules, effective_level, timestamp" in message
+        "static_rules" in message
     )
+    assert "effective_level" not in message
     assert "ignore: is missing" in message
 
 
@@ -177,21 +188,89 @@ def test_case_sensitive_must_be_true_or_false(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("brackets", ["'['", "'[[]'"])
 def test_brackets_must_be_two_characters(tmp_path: Path, brackets: str) -> None:
-    text = VALID.replace('brackets: "[]"', f"brackets: {brackets}")
+    log_format = FORMAT.replace('brackets: "[]"', f"brackets: {brackets}")
 
-    assert "brackets: must be exactly two characters" in _load_error(tmp_path, text)
+    message = _load_error(tmp_path, VALID, log_format)
+
+    assert "brackets: must be exactly two characters" in message
 
 
 def test_missing_effective_level_rule_stops(tmp_path: Path) -> None:
-    text = VALID[: VALID.index("# Finds")]
+    log_format = FORMAT[FORMAT.index("# Where the timestamp") :]
 
-    assert "effective_level: is missing" in _load_error(tmp_path, text)
+    message = _load_error(tmp_path, VALID, log_format)
+
+    assert message.startswith(str(tmp_path / "log_format.yaml"))
+    assert "effective_level: is missing" in message
 
 
 def test_missing_timestamp_rule_stops(tmp_path: Path) -> None:
-    text = VALID[: VALID.index("# Where the timestamp")]
+    log_format = FORMAT[: FORMAT.index("# Where the timestamp")]
 
-    assert "timestamp: is missing" in _load_error(tmp_path, text)
+    assert "timestamp: is missing" in _load_error(tmp_path, VALID, log_format)
+
+
+def test_missing_log_request_list_stops(tmp_path: Path) -> None:
+    log_format = FORMAT[: FORMAT.index("# Recognises")]
+
+    assert "log_request: is missing" in _load_error(tmp_path, VALID, log_format)
+
+
+def test_empty_log_request_list_is_allowed(tmp_path: Path) -> None:
+    log_format = FORMAT.replace("keywords: [fetched]", "keywords: []")
+
+    loaded = load_filtering_rules(_write(tmp_path, VALID, log_format))
+
+    assert loaded.rules.log_request.keywords == ()
+
+
+def test_log_request_without_case_sensitive_gives_a_warning(tmp_path: Path) -> None:
+    log_format = FORMAT.replace("log_request:\n  case_sensitive: true", "log_request:")
+
+    loaded = load_filtering_rules(_write(tmp_path, VALID, log_format))
+
+    assert loaded.rules.log_request.case_sensitive is True
+    assert loaded.warnings == (
+        "log_request: case_sensitive is missing; the list is case-sensitive",
+    )
+
+
+def test_log_request_keyword_mistakes_name_log_format_yaml(tmp_path: Path) -> None:
+    log_format = FORMAT.replace("keywords: [fetched]", "keywords: [404, []]")
+
+    message = _load_error(tmp_path, VALID, log_format)
+
+    assert message.startswith(str(tmp_path / "log_format.yaml"))
+    assert "log_request > keywords > entry 1: 404 must be text" in message
+    assert "log_request > keywords > entry 2: the group" in message
+
+
+def test_missing_log_format_file_stops_and_says_where_it_looked(
+    tmp_path: Path,
+) -> None:
+    path = _write(tmp_path, VALID)
+    (tmp_path / "log_format.yaml").unlink()
+
+    with pytest.raises(RulesError) as caught:
+        load_filtering_rules(path)
+
+    assert str(caught.value).startswith(f"{tmp_path / 'log_format.yaml'}: cannot")
+
+
+def test_log_format_rules_in_filtering_rules_are_refused(tmp_path: Path) -> None:
+    message = _load_error(tmp_path, VALID + FORMAT)
+
+    assert message.startswith(str(tmp_path / "filtering_rules.yaml"))
+    assert "effective_level: unknown name" in message
+
+
+def test_log_format_file_that_is_not_a_set_of_names_stops(tmp_path: Path) -> None:
+    message = _load_error(tmp_path, VALID, "- effective_level\n")
+
+    assert message.endswith(
+        "the file: must hold the names effective_level, timestamp and "
+        "log_request, each followed by a colon"
+    )
 
 
 def test_invalid_yaml_stops_with_the_file_name(tmp_path: Path) -> None:
@@ -310,7 +389,8 @@ def test_every_mistake_is_reported_at_once(tmp_path: Path) -> None:
             "  invalid_log_level: {critical: true}\n"
             "  embedded_log_level: {critical: false}\n"
             "  invalid_timestamp: {critical: true}\n"
-            "  interrupted_log_line: {critical: true}",
+            "  interrupted_log_line: {critical: true}\n"
+            "  missing_end_of_file: {critical: true}",
             "static_rules: [missing_log_level]",
             "static_rules: must have the static rules under it, for example "
             "static_rules: {missing_log_level: {critical: true}}",
@@ -339,7 +419,9 @@ def test_every_mistake_is_reported_at_once(tmp_path: Path) -> None:
 def test_other_mistakes_are_named(
     tmp_path: Path, old: str, new: str, problem: str
 ) -> None:
-    assert problem in _load_error(tmp_path, VALID.replace(old, new))
+    message = _load_error(tmp_path, VALID.replace(old, new), FORMAT.replace(old, new))
+
+    assert problem in message
 
 
 def test_file_that_is_not_a_set_of_names_stops(tmp_path: Path) -> None:
@@ -347,8 +429,8 @@ def test_file_that_is_not_a_set_of_names_stops(tmp_path: Path) -> None:
 
     assert message.endswith(
         "the file: must hold the names must_show, show, ignore, "
-        "accepted_log_levels, show_log_levels, static_rules, "
-        "effective_level and timestamp, each followed by a colon"
+        "accepted_log_levels, show_log_levels and static_rules, each followed "
+        "by a colon"
     )
 
 
@@ -377,25 +459,23 @@ def test_missing_critical_flag_means_critical_with_a_warning(tmp_path: Path) -> 
 def test_missing_static_rules_section_makes_every_rule_critical(
     tmp_path: Path,
 ) -> None:
-    start = VALID.index("static_rules:")
-    text = VALID[:start] + VALID[VALID.index("\n# Finds") :]
+    text = VALID[: VALID.index("static_rules:")]
 
     loaded = load_filtering_rules(_write(tmp_path, text))
 
-    assert loaded.rules.critical == CriticalFlags(True, True, True, True, True)
-    assert len(loaded.warnings) == 5
+    assert loaded.rules.critical == CriticalFlags(True, True, True, True, True, True)
+    assert len(loaded.warnings) == 6
 
 
 def test_empty_static_rules_section_makes_every_rule_critical(
     tmp_path: Path,
 ) -> None:
-    start = VALID.index("  missing_log_level:")
-    text = VALID[:start] + VALID[VALID.index("\n# Finds") :]
+    text = VALID[: VALID.index("  missing_log_level:")]
 
     loaded = load_filtering_rules(_write(tmp_path, text))
 
-    assert loaded.rules.critical == CriticalFlags(True, True, True, True, True)
-    assert len(loaded.warnings) == 5
+    assert loaded.rules.critical == CriticalFlags(True, True, True, True, True, True)
+    assert len(loaded.warnings) == 6
 
 
 def test_show_log_levels_may_hold_a_value_that_is_not_accepted(

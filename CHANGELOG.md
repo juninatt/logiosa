@@ -24,22 +24,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `filtering_rules.yaml` is read and checked: the `must_show`, `show` and
   `ignore` keyword lists, each with its own `case_sensitive` setting and with
   groups of keywords in square brackets; the `accepted_log_levels` and
-  `show_log_levels` lists; a `critical` flag for each static rule; and the
-  rule that finds the effective log level. Each keyword list can also match
-  keywords as part of other words with `match_part_of_words`. Every mistake in the file is
-  named and stops the run; a missing `case_sensitive` setting or `critical`
+  `show_log_levels` lists; and a `critical` flag for each static rule. Each
+  keyword list can also match keywords as part of other words with
+  `match_part_of_words`. Every mistake in the file is named and stops the
+  run; a missing `case_sensitive` setting or `critical`
   flag gives a warning, and a static rule without the flag is critical.
+- `log_format.yaml`, next to `filtering_rules.yaml`, describes the log
+  format: the rule that finds the effective log level and the rule that says
+  where the timestamp stands.
 - The effective log level of every log line is found. Static rules find log
   lines with a missing log level, with an invalid log level, and with an
   embedded log level as a whole word in any letter case, outside the
   brackets where the effective log level belongs.
 - The timestamp of every log line is read in UTC from the word that the
-  `timestamp` rule in `filtering_rules.yaml` names. The static rule
+  `timestamp` rule in `log_format.yaml` names. The static rule
   `invalid_timestamp` finds log lines whose timestamp is missing or cannot
   be read.
 - The static rule `interrupted_log_line` finds a log line with a second
   timestamp of the same form later on it, with bytes that are not valid
   UTF-8 or NUL bytes, or that is the last of its file without a line ending.
+- The static rule `missing_end_of_file` finds a log file that neither ends
+  with the log request, recognised by the `log_request` list in
+  `log_format.yaml`, nor reaches 23:55 UTC. It is shown on the last log line
+  of the file, whatever the time period.
 - `lo scan --from` and `--to` read only the log lines of a time period, given
   as clock times in UTC. The summary counts the critical findings, static
   findings and other log lines outside it.

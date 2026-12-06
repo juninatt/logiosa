@@ -64,7 +64,8 @@ run, whatever the filter lists or the flags.
   `filtering_rules.yaml`. They find a log line with a missing log level, a
   log line with an invalid log level, a log line with an embedded log
   level, a log line whose timestamp is missing or cannot be read (D-016),
-  an interrupted log line (D-018), and incomplete input (D-014). Each except
+  an interrupted log line (D-018), a log file that lacks its end (D-020),
+  and incomplete input (D-014). Each except
   incomplete input has a `critical` flag in `filtering_rules.yaml`; without
   it the rule is critical and the tool warns. Incomplete input is always
   written first.
@@ -122,7 +123,7 @@ everything else.
 ## D-016 The timestamp is read in UTC, and a broken one is a static finding (2026-12-06)
 
 **Decision:** The timestamp of a log line is the word that the `timestamp`
-rule in `filtering_rules.yaml` names, the first word in the log files at
+rule in `log_format.yaml` (D-019) names, the first word in the log files at
 hand, written in ISO 8601 with a date and a time of day. The time zone in
 the timestamp is used; a timestamp without one is read as UTC. A log line
 whose timestamp is missing or cannot be read is found by the static rule
@@ -131,9 +132,7 @@ rules.
 
 **Why:** The log files are written in UTC, so no time zone needs to be
 guessed. A broken timestamp means the log format is broken, as with a
-missing log level, so it must be seen. The rule is kept in
-`filtering_rules.yaml` next to the effective level rule, because both
-describe the log format rather than what the user wants to see.
+missing log level, so it must be seen.
 
 **Consequences:**
 
@@ -188,5 +187,48 @@ bytes used to be replaced without notice when the file was read.
 
 - A file copied while it is still being written gets `no line ending` on
   its last log line.
-- A log file that lacks its end, without any interrupted log line, is not
-  found yet.
+- A log file that lacks its end, without any interrupted log line, is
+  found by D-020.
+
+## D-019 The log format is described in log_format.yaml (2026-12-06)
+
+**Decision:** The rules that describe how the log files are written, the
+`effective_level` rule and the `timestamp` rule, are kept in
+`log_format.yaml`, in the same folder as `filtering_rules.yaml`, also when
+that folder is given with `--rules`. A missing `log_format.yaml` stops the
+run with its full path. The `critical` flags of the static rules stay in
+`filtering_rules.yaml`.
+
+**Why:** `filtering_rules.yaml` says what the user wants to see and changes
+often. The log format changes only when the system that writes the logs
+changes, and one log format can serve several sets of filter lists.
+
+**Consequences:**
+
+- A `filtering_rules.yaml` that still holds `effective_level` or
+  `timestamp` stops the run; the two sections move to `log_format.yaml`.
+
+## D-020 A log file that lacks its end is a static finding (2026-12-06)
+
+**Decision:** A log file covers a single day and ends either with the log
+request that fetched the logs, or at the end of the day. It ends with the
+log request when a log line that the `log_request` list in
+`log_format.yaml` matches has a timestamp at most 60 seconds before the last
+timestamp of the file. It reaches the end of the day when its last
+timestamp is 23:55:00 UTC or later. A log file that ends neither way is
+found by the static rule `missing_end_of_file`, on its last log line, and
+is shown whatever the time period. Each log file is checked on its own.
+
+**Why:** A log file that stops early means that log lines are missing.
+Something is written at least every 5 minutes, also at night. The words of
+the log request belong to the system that writes the logs, so they stand in
+`log_format.yaml`, never in the code. The finding belongs to the file, not
+to a time of day, so a time period must not hide it.
+
+**Consequences:**
+
+- A log file without any readable timestamp is not checked; its log lines
+  are found by `invalid_timestamp`.
+- An empty `log_request` list means that the newest log file always gets
+  the finding.
+- Comparing several log files by their timestamps comes later.

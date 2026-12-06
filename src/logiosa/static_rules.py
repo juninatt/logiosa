@@ -37,13 +37,18 @@ _FINDS = {
     ),
     "invalid_timestamp": (
         "a log line whose timestamp is missing or cannot be read: the word "
-        "named by the timestamp rule in filtering_rules.yaml is not an ISO "
+        "named by the timestamp rule in log_format.yaml is not an ISO "
         "8601 timestamp with a date and a time of day"
     ),
     "interrupted_log_line": (
         "a log line that was interrupted partway through: a second timestamp "
         "of the same form later on the log line, bytes that are not valid "
         "UTF-8 or NUL bytes, or a last log line of a file without a line ending"
+    ),
+    "missing_end_of_file": (
+        "a log file that lacks its end, found on its last log line: no log "
+        "request from the log_request list in log_format.yaml within the last "
+        "60 seconds, and a last timestamp before 23:55 UTC"
     ),
 }
 

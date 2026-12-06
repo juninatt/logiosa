@@ -1,7 +1,7 @@
 """Reading the timestamp of a log line.
 
 The timestamp stands in the word that the ``timestamp`` rule in
-filtering_rules.yaml names, the first word in the log files at hand, and is
+log_format.yaml names, the first word in the log files at hand, and is
 written in ISO 8601 with a date and a time of day, such as
 ``2026-01-01T08:15:02.123456+0000``. The time zone in the timestamp is used;
 a timestamp without one is read as UTC. Every timestamp is turned into UTC.

@@ -24,8 +24,8 @@ A command-line tool that lifts the important lines out of noisy logs.
   always applied, and every run writes a summary of them to
   `static_rules.yaml`. They find log lines with a missing or an invalid log
   level, log lines with an embedded log level, log lines without a readable
-  timestamp, interrupted log lines, and input that could not be read to
-  the end, which is always written first.
+  timestamp, interrupted log lines, log files that lack their end, and
+  input that could not be read to the end, which is always written first.
   For the others, a `critical` flag per rule decides whether they are
   presented as critical findings or static findings; both are always
   shown. If a filter list or flag would have hidden a critical finding or a
@@ -53,7 +53,23 @@ Both install the command `logiosa` and its short alias `lo`.
 ## Usage
 
 Put a `filtering_rules.yaml` with your filter lists in the folder you run
-the command in, or name it with `--rules`:
+the command in, or name it with `--rules`. Next to it, `log_format.yaml`
+describes how your log files are written: where the log level and the
+timestamp stand, and which words recognise the log request that ends the
+log file of the day the logs were fetched.
+
+```
+effective_level:
+  after: ": "
+  brackets: "[]"
+timestamp:
+  word: 1
+log_request:
+  case_sensitive: true
+  keywords: [logs-fetched]
+```
+
+Then scan:
 
 ```
 lo scan logs\*.log.gz

@@ -6,6 +6,11 @@ Incomplete input is kept apart, because it is written before everything
 else. A log line outside the time period is not kept, only counted, so the
 report can say how many critical findings and static findings lay outside
 it. A log line without a readable timestamp is never outside.
+
+The last log line of each file is decided only when the file has been read,
+because a log file that lacks its end is found on its last log line. That
+finding belongs to the file, not to a time of day, so it is shown whatever
+the time period.
 """
 
 from collections.abc import Iterable
@@ -13,6 +18,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 
+from logiosa.end_of_file import MISSING, EndOfFile
 from logiosa.filtering import Decision, LogLineFilter
 from logiosa.io import (
     IncompleteInput,
@@ -32,6 +38,7 @@ _STATIC_RULE_SOURCES = frozenset(
         "embedded_log_level",
         "invalid_timestamp",
         "interrupted_log_line",
+        "missing_end_of_file",
     }
 )
 
@@ -122,6 +129,8 @@ def scan(
         result.outside = OutsidePeriod(period)
     log_line_filter = LogLineFilter(rules)
     for path in paths:
+        end = EndOfFile()
+        held: ShownLogLine | None = None
         for item in _read(path):
             if isinstance(item, IncompleteInput):
                 result.incomplete.append(item)
@@ -132,13 +141,27 @@ def scan(
                 broken_bytes=item.broken_bytes,
                 line_ending=item.line_ending,
             )
-            if result.outside is not None and _is_outside(
-                decision, result.outside.period
-            ):
-                _count_outside(result.outside, decision)
-            elif decision.shown:
-                result.groups[group_of(decision)].append(ShownLogLine(item, decision))
+            end.see(decision.timestamp.time, log_request=decision.log_request)
+            if held is not None:
+                _keep(result, held)
+            held = ShownLogLine(item, decision)
+        if held is not None:
+            if end.lacks_end():
+                decision = log_line_filter.lacking_end(held.decision, MISSING)
+                held = ShownLogLine(held.line, decision)
+            _keep(result, held)
     return result
+
+
+def _keep(result: ScanResult, item: ShownLogLine) -> None:
+    """Put a decided log line in its group, or count it outside the period."""
+    decision = item.decision
+    lacks_end = any(m.source == "missing_end_of_file" for m in decision.matches)
+    outside = result.outside
+    if outside is not None and not lacks_end and _is_outside(decision, outside.period):
+        _count_outside(outside, decision)
+    elif decision.shown:
+        result.groups[group_of(decision)].append(item)
 
 
 def group_of(decision: Decision) -> Group:
