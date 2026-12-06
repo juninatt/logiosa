@@ -3,10 +3,13 @@
 Every mechanism that selects or hides log lines gets a case here.
 """
 
+import gzip
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
+from logiosa.cli import app
 from logiosa.filtering import LogLineFilter
 from logiosa.levels import LogLevelFinder
 from logiosa.rules import (
@@ -35,7 +38,6 @@ static_rules:
   invalid_log_level: {critical: true}
   embedded_log_level: {critical: true}
   interrupted_log_line: {critical: true}
-  incomplete_input: {critical: true}
 effective_level:
   after: ": "
   brackets: "[]"
@@ -159,7 +161,6 @@ _QUIET = CriticalFlags(
     invalid_log_level=False,
     embedded_log_level=False,
     interrupted_log_line=False,
-    incomplete_input=False,
 )
 
 
@@ -237,3 +238,38 @@ def test_ignore_cannot_hide_a_static_finding_without_the_critical_flag(
     assert decision.shown
     assert not decision.critical
     assert decision.conflicts
+
+
+# Writing the result
+
+
+def test_lo_scan_writes_every_critical_and_static_finding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hide_everything = RULES.replace(
+        "ignore:\n  case_sensitive: true\n  keywords: []",
+        "ignore:\n  case_sensitive: false\n  match_part_of_words: true\n"
+        "  keywords: [quil, t]",
+    ).replace("{critical: true}", "{critical: false}")
+    assert "keywords: [quil, t]" in hide_everything
+    (tmp_path / "filtering_rules.yaml").write_text(hide_everything, encoding="utf-8")
+    lines = [
+        "t1 quillon: [INFO] overheated",
+        "t2 quillon: [NOTICE] bramble",
+        "t3 quillon: bramble",
+        "t4 quillon: [INFO] bramble error",
+        "t5 quillon: [INFO] bramble",
+    ]
+    (tmp_path / "a.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    data = gzip.compress(b"t9 quillon: [INFO] bramble\n" * 50)
+    (tmp_path / "b.log.gz").write_bytes(data[: len(data) // 2])
+    monkeypatch.chdir(tmp_path)
+
+    result = CliRunner().invoke(app, ["scan", "a.log", "b.log.gz"])
+
+    assert result.exit_code == 0, result.output
+    output = result.output.splitlines()
+    assert output[0] == "Incomplete input (1)"
+    for number, line in enumerate(lines[:4], start=1):
+        assert f"  a.log:{number}  {line}" in output
+    assert "  a.log:5  t5 quillon: [INFO] bramble" not in output

@@ -31,7 +31,6 @@ _STATIC_RULES = (
     "invalid_log_level",
     "embedded_log_level",
     "interrupted_log_line",
-    "incomplete_input",
 )
 _TOP_LEVEL_NAMES = (
     *_KEYWORD_LISTS,
@@ -97,14 +96,12 @@ class CriticalFlags:
             than an accepted log level stands there.
         embedded_log_level: The rule for log lines with an embedded log level.
         interrupted_log_line: The rule for interrupted log lines.
-        incomplete_input: The rule for input that cannot be read to the end.
     """
 
     missing_log_level: bool
     invalid_log_level: bool
     embedded_log_level: bool
     interrupted_log_line: bool
-    incomplete_input: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,7 +166,6 @@ class _StaticRulesFile(_Strict):
     invalid_log_level: _StaticRuleFile | None = None
     embedded_log_level: _StaticRuleFile | None = None
     interrupted_log_line: _StaticRuleFile | None = None
-    incomplete_input: _StaticRuleFile | None = None
 
 
 class _RulesFile(_Strict):

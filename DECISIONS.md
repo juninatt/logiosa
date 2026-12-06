@@ -34,6 +34,9 @@ tolerated.
 **Changed (2026-12-05):** platformdirs was dropped; where
 `filtering_rules.yaml` is read from is not decided yet.
 
+**Changed (2026-12-06):** `filtering_rules.yaml` is read from the folder the
+command runs in, or from the file that `--rules` names.
+
 ## D-014 Incomplete input is a static finding, not a stop (2026-12-03)
 
 **Decision:** When a file cannot be read to the end, for example a gzip file
@@ -48,6 +51,9 @@ see at once that part of the input is missing.
 **Changed (2026-12-05):** incomplete input was a critical finding; it is now
 a static finding (D-015).
 
+**Changed (2026-12-06):** incomplete input is written before everything else,
+under its own heading, and has no `critical` flag.
+
 ## D-015 Critical findings and static findings are always shown (2026-12-03)
 
 **Decision:** Critical findings and static findings are reported in every
@@ -56,9 +62,11 @@ run, whatever the filter lists or the flags.
 - **Static rules** are built into the tool and need no keyword. On every
   run the tool writes a summary of them to `static_rules.yaml`, next to
   `filtering_rules.yaml`. They find a log line with a missing log level, a
-  log line with an invalid log level, a log line with an embedded log level, an interrupted log line, and incomplete
-  input (D-014). Each has a `critical` flag in `filtering_rules.yaml`;
-  without it the rule is critical and the tool warns.
+  log line with an invalid log level, a log line with an embedded log
+  level, an interrupted log line, and incomplete input (D-014). Each except
+  incomplete input has a `critical` flag in `filtering_rules.yaml`; without
+  it the rule is critical and the tool warns. Incomplete input is always
+  written first.
 - **Critical findings:** the log lines that a keyword in the `must_show`
   list matches, and the log lines found by a static rule with the flag
   set. A log line whose log level is ERROR is not a critical finding by
@@ -107,4 +115,5 @@ mistake. The values that count as log levels moved into the
 `show_log_levels` shows a log line that `ignore` matches, not only for
 critical findings and static findings. The rule for log lines without a log
 level was split into a missing and an invalid log level, each with its own
-`critical` flag.
+`critical` flag. Incomplete input lost its flag: it is always written before
+everything else.

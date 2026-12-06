@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Each log line is decided shown or hidden by the filter lists and the
   static rules, with every match and every conflict with `ignore` stated.
   Critical findings and static findings are always shown.
+- `lo scan` reads log files with the filter lists in `filtering_rules.yaml`
+  (from the current folder or `--rules`) and writes incomplete input, the
+  warnings, skipped files and the shown log lines in four groups, each log
+  line with what matched it. Every run writes `static_rules.yaml` next to
+  `filtering_rules.yaml`.
 
 ### Changed
 

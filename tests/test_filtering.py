@@ -16,7 +16,6 @@ RULES = FilteringRules(
         invalid_log_level=True,
         embedded_log_level=False,
         interrupted_log_line=True,
-        incomplete_input=True,
     ),
     effective_level=EffectiveLevelRule(": ", "[", "]"),
 )

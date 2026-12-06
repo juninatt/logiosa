@@ -23,13 +23,13 @@ A command-line tool that lifts the important lines out of noisy logs.
 - **Nothing important is hidden.** Static rules built into the tool are
   always applied, and every run writes a summary of them to
   `static_rules.yaml`. They find log lines with a missing or an invalid log
-  level, log lines with an embedded log level, interrupted log lines, and input that could not
-  be read to the end. A `critical` flag per rule decides whether these are
+  level, log lines with an embedded log level, interrupted log lines, and
+  input that could not be read to the end, which is always written first.
+  For the others, a `critical` flag per rule decides whether they are
   presented as critical findings or static findings; both are always
-  shown. If a
-  filter list or flag would have hidden a critical finding or a static
-  finding, the report says which. Every shown log line says which lists
-  and rules matched it.
+  shown. If a filter list or flag would have hidden a critical finding or a
+  static finding, the report says which. Every shown log line says which
+  lists and rules matched it.
 
 ## Installation
 
@@ -48,6 +48,24 @@ pip install git+https://github.com/juninatt/logiosa
 ```
 
 Both install the command `logiosa` and its short alias `lo`.
+
+## Usage
+
+Put a `filtering_rules.yaml` with your filter lists in the folder you run
+the command in, or name it with `--rules`:
+
+```
+lo scan logs\*.log.gz
+lo scan logs\ --rules C:\rules\filtering_rules.yaml
+```
+
+The output starts with any input that could not be read to the end, the
+warnings about `filtering_rules.yaml` and any skipped duplicate files. Then
+come the shown log lines in four groups: critical findings, static
+findings, findings, and log lines selected only by `show_log_levels`. Each
+log line shows its file and line number, what matched it and any conflict
+with `ignore`. Every run also writes `static_rules.yaml` next to
+`filtering_rules.yaml`.
 
 ## Development
 

@@ -31,7 +31,6 @@ static_rules:
   invalid_log_level: {critical: true}
   embedded_log_level: {critical: false}
   interrupted_log_line: {critical: true}
-  incomplete_input: {critical: true}
 
 # Finds the effective log level. Change only if the format of the log
 # files changes.
@@ -77,7 +76,6 @@ def test_reads_every_list_and_the_effective_level_rule(tmp_path: Path) -> None:
         invalid_log_level=True,
         embedded_log_level=False,
         interrupted_log_line=True,
-        incomplete_input=True,
     )
     assert rules.effective_level == EffectiveLevelRule(": ", "[", "]")
     assert loaded.warnings == ()
@@ -265,7 +263,7 @@ def test_every_mistake_is_reported_at_once(tmp_path: Path) -> None:
             "embedded_log_levle: {critical: false}",
             "static_rules > embedded_log_levle: unknown name; the allowed names "
             "here are missing_log_level, invalid_log_level, embedded_log_level, "
-            "interrupted_log_line, incomplete_input",
+            "interrupted_log_line",
         ),
         (
             "embedded_log_level: {critical: false}",
@@ -296,8 +294,7 @@ def test_every_mistake_is_reported_at_once(tmp_path: Path) -> None:
             "static_rules:\n  missing_log_level: {critical: true}\n"
             "  invalid_log_level: {critical: true}\n"
             "  embedded_log_level: {critical: false}\n"
-            "  interrupted_log_line: {critical: true}\n"
-            "  incomplete_input: {critical: true}",
+            "  interrupted_log_line: {critical: true}",
             "static_rules: [missing_log_level]",
             "static_rules: must have the static rules under it, for example "
             "static_rules: {missing_log_level: {critical: true}}",
@@ -356,8 +353,8 @@ def test_missing_static_rules_section_makes_every_rule_critical(
 
     loaded = load_filtering_rules(_write(tmp_path, text))
 
-    assert loaded.rules.critical == CriticalFlags(True, True, True, True, True)
-    assert len(loaded.warnings) == 5
+    assert loaded.rules.critical == CriticalFlags(True, True, True, True)
+    assert len(loaded.warnings) == 4
 
 
 def test_empty_static_rules_section_makes_every_rule_critical(
@@ -368,8 +365,8 @@ def test_empty_static_rules_section_makes_every_rule_critical(
 
     loaded = load_filtering_rules(_write(tmp_path, text))
 
-    assert loaded.rules.critical == CriticalFlags(True, True, True, True, True)
-    assert len(loaded.warnings) == 5
+    assert loaded.rules.critical == CriticalFlags(True, True, True, True)
+    assert len(loaded.warnings) == 4
 
 
 def test_show_log_levels_may_hold_a_value_that_is_not_accepted(

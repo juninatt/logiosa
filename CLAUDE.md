@@ -75,6 +75,15 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   - `ignore`: the log line is hidden, except a critical finding, a static
     finding or a log line that `show_log_levels` selects.
 
+- **Command:** `lo scan` takes the input and reads `filtering_rules.yaml`
+  from the current folder or from `--rules`; a missing file stops the run.
+  Output order: incomplete input, warnings, skipped files, then the groups
+  critical findings, static findings, findings and "selected by
+  show_log_levels", then a summary (`src/logiosa/scan.py`,
+  `src/logiosa/report.py`). `static_rules.yaml` is written next to
+  `filtering_rules.yaml` on every run (`src/logiosa/static_rules.py`).
+  Incomplete input has no `critical` flag: it is always written first.
+
 ## 5. Critical findings and static findings (D-015)
 
 Critical findings and static findings are shown **always**.
@@ -89,8 +98,9 @@ Critical findings and static findings are shown **always**.
   a value from `accepted_log_levels` as a whole word, in any letter case,
   anywhere except in the brackets where the effective log level belongs; an
   interrupted log line; and incomplete input.
-- Each static rule has a `critical` flag in `filtering_rules.yaml`. When
-  it is missing, the rule is critical and the tool warns.
+- Each static rule except incomplete input has a `critical` flag in
+  `filtering_rules.yaml`. When it is missing, the rule is critical and the
+  tool warns. Incomplete input is always written first.
 - **Critical findings** are the log lines that the `must_show` list
   matches and the log lines found by a static rule with the flag set. A
   log line with log level ERROR is not a critical finding by itself.

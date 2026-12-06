@@ -1,0 +1,136 @@
+"""Running the filter over the input and sorting the shown log lines.
+
+Every log line is read once and decided at once; only the shown log lines
+are kept, each in the first group it belongs to.
+Incomplete input is kept apart, because it is written before everything
+else.
+"""
+
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from enum import Enum
+from pathlib import Path
+
+from logiosa.filtering import Decision, LogLineFilter
+from logiosa.io import (
+    IncompleteInput,
+    LogLine,
+    SkippedDuplicate,
+    read_log_lines,
+    resolve_inputs,
+    skip_duplicates,
+)
+from logiosa.rules import FilteringRules
+
+_STATIC_RULE_SOURCES = frozenset(
+    {"missing_log_level", "invalid_log_level", "embedded_log_level"}
+)
+
+
+class Group(Enum):
+    """The groups the shown log lines are written in, in this order."""
+
+    CRITICAL_FINDINGS = "Critical findings"
+    STATIC_FINDINGS = "Static findings"
+    FINDINGS = "Findings"
+    SHOW_LOG_LEVELS = "Selected by show_log_levels"
+
+
+@dataclass(frozen=True, slots=True)
+class ShownLogLine:
+    """A log line that is shown, with the reasons.
+
+    Attributes:
+        line: The log line as read, with its file and line number.
+        decision: Why it is shown, and any conflict with ``ignore``.
+    """
+
+    line: LogLine
+    decision: Decision
+
+
+@dataclass(slots=True)
+class ScanResult:
+    """Everything one run found.
+
+    Attributes:
+        incomplete: Every file that could not be read to the end.
+        skipped: Every file skipped because another file has the same bytes.
+        groups: The shown log lines of each group, in the order read.
+        log_lines_read: How many log lines were read.
+        files_read: How many files were read.
+    """
+
+    incomplete: list[IncompleteInput] = field(default_factory=list)
+    skipped: list[SkippedDuplicate] = field(default_factory=list)
+    groups: dict[Group, list[ShownLogLine]] = field(
+        default_factory=lambda: {group: [] for group in Group}
+    )
+    log_lines_read: int = 0
+    files_read: int = 0
+
+
+def scan(specs: Iterable[str], rules: FilteringRules) -> ScanResult:
+    """Read the input and decide every log line.
+
+    Args:
+        specs: Log files, directories and wildcard patterns.
+        rules: The filter lists and settings from filtering_rules.yaml.
+
+    Returns:
+        The incomplete input, the skipped files and the shown log lines in
+        their groups.
+
+    Raises:
+        InputError: If a path does not exist or a pattern matches no file.
+    """
+    paths, skipped = skip_duplicates(resolve_inputs(specs))
+    result = ScanResult(skipped=skipped, files_read=len(paths))
+    log_line_filter = LogLineFilter(rules)
+    for path in paths:
+        for item in _read(path):
+            if isinstance(item, IncompleteInput):
+                result.incomplete.append(item)
+                continue
+            result.log_lines_read += 1
+            decision = log_line_filter.decide(item.text)
+            if decision.shown:
+                result.groups[group_of(decision)].append(ShownLogLine(item, decision))
+    return result
+
+
+def group_of(decision: Decision) -> Group:
+    """Return the first group a shown log line belongs to.
+
+    Args:
+        decision: The decision for a shown log line.
+
+    Returns:
+        Critical findings first, then static findings, then findings, then
+        log lines that only ``show_log_levels`` selected.
+    """
+    sources = {match.source for match in decision.matches}
+    if decision.critical:
+        return Group.CRITICAL_FINDINGS
+    if sources & _STATIC_RULE_SOURCES:
+        return Group.STATIC_FINDINGS
+    if "show" in sources and not decision.ignored:
+        return Group.FINDINGS
+    return Group.SHOW_LOG_LEVELS
+
+
+def _read(path: Path) -> Iterable[LogLine | IncompleteInput]:
+    """Read one file; a file that cannot be read is incomplete input."""
+    last = 0
+    try:
+        for item in read_log_lines(path):
+            if isinstance(item, LogLine):
+                last = item.line_no
+            yield item
+    except OSError as error:
+        yield IncompleteInput(
+            str(path),
+            last,
+            f"the file could not be read: {error.strerror}; log lines after "
+            f"line {last} could not be read",
+        )
