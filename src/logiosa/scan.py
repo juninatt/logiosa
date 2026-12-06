@@ -31,6 +31,7 @@ _STATIC_RULE_SOURCES = frozenset(
         "invalid_log_level",
         "embedded_log_level",
         "invalid_timestamp",
+        "interrupted_log_line",
     }
 )
 
@@ -126,7 +127,11 @@ def scan(
                 result.incomplete.append(item)
                 continue
             result.log_lines_read += 1
-            decision = log_line_filter.decide(item.text)
+            decision = log_line_filter.decide(
+                item.text,
+                broken_bytes=item.broken_bytes,
+                line_ending=item.line_ending,
+            )
             if result.outside is not None and _is_outside(
                 decision, result.outside.period
             ):

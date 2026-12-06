@@ -4,9 +4,9 @@ A log line is shown when any of these holds:
 
 - the ``must_show`` list matches it (a critical finding);
 - a static rule finds it: it has no accepted effective log level, it holds
-  an embedded log level, or its timestamp is missing or cannot be read (a
-  static finding, or a critical finding when the rule's ``critical`` flag is
-  set);
+  an embedded log level, its timestamp is missing or cannot be read, or it
+  was interrupted (a static finding, or a critical finding when the rule's
+  ``critical`` flag is set);
 - the ``show_log_levels`` list selects its effective log level;
 - the ``show`` list matches it and the ``ignore`` list does not (a finding).
 
@@ -41,9 +41,10 @@ class Match:
             or ``invalid_log_level``.
         value: The keyword or log level that matched, or what stands where
             the effective log level belongs, or the word where the timestamp
-            belongs. None for ``missing_log_level`` when nothing stands
-            there, and for ``invalid_timestamp`` when the log line has no
-            such word.
+            belongs, or the sign of an interrupted log line, such as
+            ``second timestamp``. None for ``missing_log_level`` when
+            nothing stands there, and for ``invalid_timestamp`` when the log
+            line has no such word.
     """
 
     source: str
@@ -100,11 +101,17 @@ class LogLineFilter:
         self._show_log_levels = frozenset(rules.show_log_levels)
         self._critical = rules.critical
 
-    def decide(self, text: str) -> Decision:
+    def decide(
+        self, text: str, *, broken_bytes: bool = False, line_ending: bool = True
+    ) -> Decision:
         """Decide whether one log line is shown.
 
         Args:
             text: The log line without its line ending.
+            broken_bytes: True when the log line held bytes that are not
+                valid UTF-8, or NUL bytes.
+            line_ending: False when the log line is the last of its file and
+                has no line ending.
 
         Returns:
             Whether the log line is shown, whether it is a critical finding,
@@ -143,11 +150,24 @@ class LogLineFilter:
         if timestamp.is_invalid:
             matches.append(Match("invalid_timestamp", timestamp.word))
             critical = critical or self._critical.invalid_timestamp
+        signs = [
+            sign
+            for sign, found in (
+                ("second timestamp", timestamp.second_timestamp),
+                ("broken bytes", broken_bytes),
+                ("no line ending", not line_ending),
+            )
+            if found
+        ]
+        if signs:
+            matches += [Match("interrupted_log_line", sign) for sign in signs]
+            critical = critical or self._critical.interrupted_log_line
 
         static = (
             levels.has_no_log_level
             or levels.has_embedded_log_level
             or timestamp.is_invalid
+            or bool(signs)
         )
         shown = critical or static or selected or (bool(show) and not ignore)
         return Decision(

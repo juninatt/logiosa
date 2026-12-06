@@ -107,12 +107,28 @@ def test_last_log_line_without_line_ending_is_read(tmp_path: Path) -> None:
     assert _texts(log_file) == ["first", "last"]
 
 
+def test_last_log_line_without_line_ending_is_marked(tmp_path: Path) -> None:
+    log_file = _write(tmp_path / "a.txt", b"first\r\nlast")
+
+    lines = [item for item in read_log_lines(log_file) if isinstance(item, LogLine)]
+
+    assert [line.line_ending for line in lines] == [True, False]
+
+
 def test_invalid_utf8_and_nul_bytes_are_kept_readable(tmp_path: Path) -> None:
     log_file = _write(tmp_path / "a.txt", b"bad \xff byte\n\x00\x00\n")
 
     texts = _texts(log_file)
 
     assert texts == ["bad \ufffd byte", "\x00\x00"]
+
+
+def test_invalid_utf8_and_nul_bytes_are_marked(tmp_path: Path) -> None:
+    log_file = _write(tmp_path / "a.txt", b"bad \xff byte\n\x00\x00\ngood \xc3\xa5\n")
+
+    lines = [item for item in read_log_lines(log_file) if isinstance(item, LogLine)]
+
+    assert [line.broken_bytes for line in lines] == [True, True, False]
 
 
 def test_reading_is_lazy(tmp_path: Path) -> None:

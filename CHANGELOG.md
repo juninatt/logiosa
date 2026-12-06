@@ -37,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `timestamp` rule in `filtering_rules.yaml` names. The static rule
   `invalid_timestamp` finds log lines whose timestamp is missing or cannot
   be read.
+- The static rule `interrupted_log_line` finds a log line with a second
+  timestamp of the same form later on it, with bytes that are not valid
+  UTF-8 or NUL bytes, or that is the last of its file without a line ending.
 - `lo scan --from` and `--to` read only the log lines of a time period, given
   as clock times in UTC. The summary counts the critical findings, static
   findings and other log lines outside it.

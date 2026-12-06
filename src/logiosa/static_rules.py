@@ -41,7 +41,9 @@ _FINDS = {
         "8601 timestamp with a date and a time of day"
     ),
     "interrupted_log_line": (
-        "a log line that is interrupted partway through; not detected yet"
+        "a log line that was interrupted partway through: a second timestamp "
+        "of the same form later on the log line, bytes that are not valid "
+        "UTF-8 or NUL bytes, or a last log line of a file without a line ending"
     ),
 }
 
