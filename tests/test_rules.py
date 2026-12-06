@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from logiosa.rules import (
+    CriticalFlags,
     EffectiveLevelRule,
     KeywordList,
     RulesError,
@@ -22,7 +23,13 @@ show:
 ignore:
   case_sensitive: true
   keywords: [StackTrace]
-log_levels: [WARN, ERROR]
+accepted_log_levels: [DEBUG, INFO, WARN, ERROR]
+show_log_levels: [WARN, ERROR]
+static_rules:
+  no_log_level: {critical: true}
+  second_log_level: {critical: false}
+  interrupted_log_line: {critical: true}
+  incomplete_input: {critical: true}
 
 # Finds the effective log level. Change only if the format of the log
 # files changes.
@@ -57,20 +64,27 @@ def test_reads_every_list_and_the_effective_level_rule(tmp_path: Path) -> None:
         "show", ("out", "critical", "unknown", "fault", "broken"), False
     )
     assert rules.ignore == KeywordList("ignore", ("StackTrace",), True)
-    assert rules.log_levels == ("WARN", "ERROR")
+    assert rules.accepted_log_levels == ("DEBUG", "INFO", "WARN", "ERROR")
+    assert rules.show_log_levels == ("WARN", "ERROR")
+    assert rules.critical == CriticalFlags(
+        no_log_level=True,
+        second_log_level=False,
+        interrupted_log_line=True,
+        incomplete_input=True,
+    )
     assert rules.effective_level == EffectiveLevelRule(": ", "[", "]")
     assert loaded.warnings == ()
 
 
 def test_empty_lists_are_allowed(tmp_path: Path) -> None:
     text = VALID.replace("keywords: [StackTrace]", "keywords: []").replace(
-        "log_levels: [WARN, ERROR]", "log_levels: []"
+        "show_log_levels: [WARN, ERROR]", "show_log_levels: []"
     )
 
     rules = load_filtering_rules(_write(tmp_path, text)).rules
 
     assert rules.ignore.keywords == ()
-    assert rules.log_levels == ()
+    assert rules.show_log_levels == ()
 
 
 def test_missing_case_sensitive_means_case_sensitive_with_a_warning(
@@ -90,7 +104,10 @@ def test_misspelled_list_name_stops_with_the_allowed_names(tmp_path: Path) -> No
     message = _load_error(tmp_path, VALID.replace("ignore:", "ignroe:"))
 
     assert "ignroe: unknown name" in message
-    assert "must_show, show, ignore, log_levels, effective_level" in message
+    assert (
+        "must_show, show, ignore, accepted_log_levels, show_log_levels, "
+        "static_rules, effective_level" in message
+    )
     assert "ignore: is missing" in message
 
 
@@ -193,14 +210,53 @@ def test_every_mistake_is_reported_at_once(tmp_path: Path) -> None:
     ("old", "new", "problem"),
     [
         (
-            "log_levels: [WARN, ERROR]",
-            "log_levels: [404]",
-            "log_levels > entry 1: must be text; put it in quotes",
+            "show_log_levels: [WARN, ERROR]",
+            "show_log_levels: [404]",
+            "show_log_levels > entry 1: must be text; put it in quotes",
         ),
         (
-            "log_levels: [WARN, ERROR]",
-            "log_levels: WARN",
-            "log_levels: must be a list in square brackets",
+            "show_log_levels: [WARN, ERROR]",
+            "show_log_levels: WARN",
+            "show_log_levels: must be a list in square brackets",
+        ),
+        (
+            "accepted_log_levels: [DEBUG, INFO, WARN, ERROR]",
+            "accepted_log_levels: [DEBUG, '']",
+            "accepted_log_levels > entry 2: must not be empty",
+        ),
+        (
+            "accepted_log_levels: [DEBUG, INFO, WARN, ERROR]\n",
+            "",
+            "accepted_log_levels: is missing",
+        ),
+        (
+            "accepted_log_levels: [DEBUG, INFO, WARN, ERROR]",
+            "accepted_log_levels: []",
+            "accepted_log_levels: must hold at least one value",
+        ),
+        (
+            "second_log_level: {critical: false}",
+            "second_log_level: false",
+            "static_rules > second_log_level: write it as {critical: true} or "
+            "{critical: false}",
+        ),
+        (
+            "second_log_level: {critical: false}",
+            "second_log_level: {critical: maybe}",
+            "static_rules > second_log_level > critical: must be true or false",
+        ),
+        (
+            "second_log_level: {critical: false}",
+            "second_log_levle: {critical: false}",
+            "static_rules > second_log_levle: unknown name; the allowed names "
+            "here are no_log_level, second_log_level, interrupted_log_line, "
+            "incomplete_input",
+        ),
+        (
+            "second_log_level: {critical: false}",
+            "second_log_level: {critcal: false}",
+            "static_rules > second_log_level > critcal: unknown name; the "
+            "allowed names here are critical",
         ),
         ('after: ": "', "after: ''", "effective_level > after: must not be empty"),
         (
@@ -218,7 +274,23 @@ def test_every_mistake_is_reported_at_once(tmp_path: Path) -> None:
             "show:\n  case_sensitive: false\n  keywords: [out, critical, unknown, "
             "fault, broken]",
             "show: [out]",
-            "show: must hold the names case_sensitive, keywords",
+            "show: must have case_sensitive and keywords under it, for example "
+            "show: {case_sensitive: true, keywords: [a, b]}",
+        ),
+        (
+            "static_rules:\n  no_log_level: {critical: true}\n"
+            "  second_log_level: {critical: false}\n"
+            "  interrupted_log_line: {critical: true}\n"
+            "  incomplete_input: {critical: true}",
+            "static_rules: [no_log_level]",
+            "static_rules: must have the static rules under it, for example "
+            "static_rules: {no_log_level: {critical: true}}",
+        ),
+        (
+            'effective_level:\n  after: ": "\n  brackets: "[]"',
+            'effective_level: ": "',
+            "effective_level: must have after and brackets under it, for example "
+            'effective_level: {after: ": ", brackets: "[]"}',
         ),
     ],
 )
@@ -231,7 +303,11 @@ def test_other_mistakes_are_named(
 def test_file_that_is_not_a_set_of_names_stops(tmp_path: Path) -> None:
     message = _load_error(tmp_path, "- must_show\n- show\n")
 
-    assert "the file: must hold the names must_show, show, ignore" in message
+    assert message.endswith(
+        "the file: must hold the names must_show, show, ignore, "
+        "accepted_log_levels, show_log_levels, static_rules and "
+        "effective_level, each followed by a colon"
+    )
 
 
 def test_keyword_mistakes_are_reported_with_mistakes_elsewhere(
@@ -243,3 +319,48 @@ def test_keyword_mistakes_are_reported_with_mistakes_elsewhere(
 
     assert "ignroe: unknown name" in message
     assert "must_show > keywords > entry 3: 404 must be text" in message
+
+
+def test_missing_critical_flag_means_critical_with_a_warning(tmp_path: Path) -> None:
+    text = VALID.replace("second_log_level: {critical: false}", "second_log_level:")
+
+    loaded = load_filtering_rules(_write(tmp_path, text))
+
+    assert loaded.rules.critical.second_log_level is True
+    assert loaded.warnings == (
+        "static_rules > second_log_level: critical is missing; the rule is critical",
+    )
+
+
+def test_missing_static_rules_section_makes_every_rule_critical(
+    tmp_path: Path,
+) -> None:
+    start = VALID.index("static_rules:")
+    text = VALID[:start] + VALID[VALID.index("\n# Finds") :]
+
+    loaded = load_filtering_rules(_write(tmp_path, text))
+
+    assert loaded.rules.critical == CriticalFlags(True, True, True, True)
+    assert len(loaded.warnings) == 4
+
+
+def test_empty_static_rules_section_makes_every_rule_critical(
+    tmp_path: Path,
+) -> None:
+    start = VALID.index("  no_log_level:")
+    text = VALID[:start] + VALID[VALID.index("\n# Finds") :]
+
+    loaded = load_filtering_rules(_write(tmp_path, text))
+
+    assert loaded.rules.critical == CriticalFlags(True, True, True, True)
+    assert len(loaded.warnings) == 4
+
+
+def test_show_log_levels_may_hold_a_value_that_is_not_accepted(
+    tmp_path: Path,
+) -> None:
+    text = VALID.replace("show_log_levels: [WARN, ERROR]", "show_log_levels: [warn]")
+
+    assert load_filtering_rules(_write(tmp_path, text)).rules.show_log_levels == (
+        "warn",
+    )

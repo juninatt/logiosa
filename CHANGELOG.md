@@ -23,9 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files with byte-identical content are read once; the copies are reported.
 - `filtering_rules.yaml` is read and checked: the `must_show`, `show` and
   `ignore` keyword lists, each with its own `case_sensitive` setting and with
-  groups of keywords in square brackets; the `log_levels` list; and the rule
-  that finds the effective log level. Every mistake in the file is named and
-  stops the run; a missing `case_sensitive` setting gives a warning.
+  groups of keywords in square brackets; the `accepted_log_levels` and
+  `show_log_levels` lists; a `critical` flag for each static rule; and the
+  rule that finds the effective log level. Every mistake in the file is
+  named and stops the run; a missing `case_sensitive` setting or `critical`
+  flag gives a warning, and a static rule without the flag is critical.
 
 ### Changed
 

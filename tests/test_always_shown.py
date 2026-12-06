@@ -19,7 +19,13 @@ show:
 ignore:
   case_sensitive: true
   keywords: []
-log_levels: []
+accepted_log_levels: [DEBUG, INFO, WARN, ERROR]
+show_log_levels: []
+static_rules:
+  no_log_level: {critical: true}
+  second_log_level: {critical: true}
+  interrupted_log_line: {critical: true}
+  incomplete_input: {critical: true}
 effective_level:
   after: ": "
   brackets: "[]"
@@ -44,3 +50,40 @@ def test_must_show_list_cannot_disappear_quietly(tmp_path: Path, broken: str) ->
 
     with pytest.raises(RulesError, match="must_show: is missing"):
         load_filtering_rules(path)
+
+
+@pytest.mark.parametrize(
+    ("broken", "problem"),
+    [
+        (
+            RULES.replace("no_log_level: {critical: true}", "no_log_level: {}"),
+            None,
+        ),
+        (
+            RULES.replace("no_log_level: {critical: true}", ""),
+            None,
+        ),
+        (
+            RULES.replace("{critical: true}", "{critcal: false}", 1),
+            "critcal: unknown name",
+        ),
+        (
+            RULES.replace("no_log_level:", "no_log_levle:"),
+            "no_log_levle: unknown name",
+        ),
+    ],
+    ids=["flag missing", "rule missing", "flag misspelled", "rule misspelled"],
+)
+def test_static_rule_cannot_become_less_critical_quietly(
+    tmp_path: Path, broken: str, problem: str | None
+) -> None:
+    path = tmp_path / "filtering_rules.yaml"
+    path.write_text(broken, encoding="utf-8")
+
+    if problem is None:
+        loaded = load_filtering_rules(path)
+        assert loaded.rules.critical.no_log_level is True
+        assert any("no_log_level: critical is missing" in w for w in loaded.warnings)
+    else:
+        with pytest.raises(RulesError, match=problem):
+            load_filtering_rules(path)

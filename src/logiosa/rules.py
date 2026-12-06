@@ -1,17 +1,19 @@
 """Reading the filter lists from filtering_rules.yaml.
 
 The file holds three keyword lists, ``must_show``, ``show`` and ``ignore``,
-each with its own ``case_sensitive`` setting; the ``log_levels`` list; and,
-kept apart, the ``effective_level`` rule that finds the log line's own log
-level. A keyword list entry is a single keyword or a group of keywords in
-square brackets, such as ``[failed, FAILED, Failed]``; every keyword in a
+each with its own ``case_sensitive`` setting; the ``accepted_log_levels``
+and ``show_log_levels`` lists; a ``critical`` flag for each static rule;
+and, kept apart, the ``effective_level`` rule that finds the log line's own
+log level. A keyword list entry is a single keyword or a group of keywords
+in square brackets, such as ``[failed, FAILED, Failed]``; every keyword in a
 group counts on its own.
 
 Mistakes in the file stop the run with a message that says what is wrong and
-where. A misspelled list name must never make a list disappear quietly,
-because a missing ``must_show`` list would hide critical findings. A missing
-``case_sensitive`` setting is not a mistake: the list is case-sensitive and a
-warning says so.
+where. A misspelled name must never make a list or a setting disappear
+quietly, because a missing ``must_show`` list would hide critical findings.
+A missing ``case_sensitive`` setting is not a mistake: the list is
+case-sensitive and a warning says so. A missing ``critical`` flag is not a
+mistake either: the static rule is critical and a warning says so.
 """
 
 from dataclasses import dataclass
@@ -19,10 +21,22 @@ from pathlib import Path
 from typing import Annotated, Any, NoReturn
 
 import yaml
-from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 _KEYWORD_LISTS = ("must_show", "show", "ignore")
-_TOP_LEVEL_NAMES = (*_KEYWORD_LISTS, "log_levels", "effective_level")
+_STATIC_RULES = (
+    "no_log_level",
+    "second_log_level",
+    "interrupted_log_line",
+    "incomplete_input",
+)
+_TOP_LEVEL_NAMES = (
+    *_KEYWORD_LISTS,
+    "accepted_log_levels",
+    "show_log_levels",
+    "static_rules",
+    "effective_level",
+)
 
 _NonEmptyText = Annotated[str, StringConstraints(min_length=1)]
 
@@ -64,6 +78,26 @@ class EffectiveLevelRule:
 
 
 @dataclass(frozen=True, slots=True)
+class CriticalFlags:
+    """Which static rules present their log lines as critical findings.
+
+    A static rule without the flag presents its log lines as static
+    findings. Both are always shown.
+
+    Attributes:
+        no_log_level: The rule for log lines without a log level.
+        second_log_level: The rule for log lines with a second log level.
+        interrupted_log_line: The rule for interrupted log lines.
+        incomplete_input: The rule for input that cannot be read to the end.
+    """
+
+    no_log_level: bool
+    second_log_level: bool
+    interrupted_log_line: bool
+    incomplete_input: bool
+
+
+@dataclass(frozen=True, slots=True)
 class FilteringRules:
     """Everything filtering_rules.yaml decides.
 
@@ -71,14 +105,19 @@ class FilteringRules:
         must_show: Keywords whose log lines are critical findings.
         show: Keywords whose log lines are findings.
         ignore: Keywords whose log lines are hidden.
-        log_levels: The effective log levels whose log lines are shown.
+        accepted_log_levels: The values that count as effective log
+            levels.
+        show_log_levels: The effective log levels whose log lines are shown.
+        critical: The ``critical`` flag of each static rule.
         effective_level: The rule that finds the effective log level.
     """
 
     must_show: KeywordList
     show: KeywordList
     ignore: KeywordList
-    log_levels: tuple[str, ...]
+    accepted_log_levels: tuple[str, ...]
+    show_log_levels: tuple[str, ...]
+    critical: CriticalFlags
     effective_level: EffectiveLevelRule
 
 
@@ -110,11 +149,24 @@ class _EffectiveLevelFile(_Strict):
     brackets: Annotated[str, StringConstraints(min_length=2, max_length=2)]
 
 
+class _StaticRuleFile(_Strict):
+    critical: bool | None = None
+
+
+class _StaticRulesFile(_Strict):
+    no_log_level: _StaticRuleFile | None = None
+    second_log_level: _StaticRuleFile | None = None
+    interrupted_log_line: _StaticRuleFile | None = None
+    incomplete_input: _StaticRuleFile | None = None
+
+
 class _RulesFile(_Strict):
     must_show: _KeywordListFile
     show: _KeywordListFile
     ignore: _KeywordListFile
-    log_levels: list[_NonEmptyText]
+    accepted_log_levels: Annotated[list[_NonEmptyText], Field(min_length=1)]
+    show_log_levels: list[_NonEmptyText]
+    static_rules: _StaticRulesFile | None = None
     effective_level: _EffectiveLevelFile
 
 
@@ -125,7 +177,8 @@ def load_filtering_rules(path: Path) -> LoadedRules:
         path: The file to read.
 
     Returns:
-        The filter lists, the effective level rule and any warnings.
+        The filter lists, the critical flags, the effective level rule and
+        any warnings.
 
     Raises:
         RulesError: If the file cannot be read, is not valid YAML, or breaks
@@ -154,22 +207,34 @@ def load_filtering_rules(path: Path) -> LoadedRules:
     if problems:
         _fail(path, problems)
 
-    warnings = tuple(
+    warnings = [
         f"{name}: case_sensitive is missing; the list is case-sensitive"
         for name in _KEYWORD_LISTS
         if getattr(parsed, name).case_sensitive is None
-    )
+    ]
+    static_rules = parsed.static_rules or _StaticRulesFile()
+    flags: dict[str, bool] = {}
+    for name in _STATIC_RULES:
+        entry: _StaticRuleFile | None = getattr(static_rules, name)
+        flag = None if entry is None else entry.critical
+        if flag is None:
+            warnings.append(
+                f"static_rules > {name}: critical is missing; the rule is critical"
+            )
+        flags[name] = True if flag is None else flag
     rule = parsed.effective_level
     rules = FilteringRules(
         must_show=_keyword_list("must_show", parsed.must_show),
         show=_keyword_list("show", parsed.show),
         ignore=_keyword_list("ignore", parsed.ignore),
-        log_levels=tuple(parsed.log_levels),
+        accepted_log_levels=tuple(parsed.accepted_log_levels),
+        show_log_levels=tuple(parsed.show_log_levels),
+        critical=CriticalFlags(**flags),
         effective_level=EffectiveLevelRule(
             rule.after, rule.brackets[0], rule.brackets[1]
         ),
     )
-    return LoadedRules(rules, warnings)
+    return LoadedRules(rules, tuple(warnings))
 
 
 def _fail(path: Path, problems: list[str]) -> NoReturn:
@@ -239,12 +304,38 @@ def _describe(error: Any) -> str:
     if kind == "bool_type":
         return f"{where}: must be true or false"
     if kind == "model_type":
-        return f"{where or 'the file'}: must hold the names " + _allowed_names(
-            (*loc, "")
-        )
+        return _expected_section(where, loc)
+    if kind == "too_short":
+        return f"{where}: must hold at least one value"
     if kind == "list_type":
         return f"{where}: must be a list in square brackets, for example [a, b]"
     return f"{where}: {error['msg']}"
+
+
+def _expected_section(where: str, loc: tuple[object, ...]) -> str:
+    """Say how a name that needs settings under it is written."""
+    if not loc:
+        names = list(_TOP_LEVEL_NAMES)
+        return (
+            f"the file: must hold the names {', '.join(names[:-1])} and "
+            f"{names[-1]}, each followed by a colon"
+        )
+    if loc[0] in _KEYWORD_LISTS:
+        return (
+            f"{where}: must have case_sensitive and keywords under it, for "
+            f"example {where}: {{case_sensitive: true, keywords: [a, b]}}"
+        )
+    if loc == ("static_rules",):
+        return (
+            f"{where}: must have the static rules under it, for example "
+            f"{where}: {{no_log_level: {{critical: true}}}}"
+        )
+    if loc[0] == "static_rules":
+        return f"{where}: write it as {{critical: true}} or {{critical: false}}"
+    return (
+        f"{where}: must have after and brackets under it, for example "
+        f'{where}: {{after: ": ", brackets: "[]"}}'
+    )
 
 
 def _allowed_names(loc: tuple[object, ...]) -> str:
@@ -253,4 +344,6 @@ def _allowed_names(loc: tuple[object, ...]) -> str:
         return ", ".join(_TOP_LEVEL_NAMES)
     if loc[0] in _KEYWORD_LISTS:
         return "case_sensitive, keywords"
+    if loc[0] == "static_rules":
+        return ", ".join(_STATIC_RULES) if len(loc) == 2 else "critical"
     return "after, brackets"
