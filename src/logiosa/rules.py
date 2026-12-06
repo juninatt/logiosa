@@ -2,12 +2,12 @@
 
 The file holds three keyword lists, ``must_show``, ``show`` and ``ignore``,
 each with its own ``case_sensitive`` and ``match_part_of_words`` settings;
-the ``accepted_log_levels``
-and ``show_log_levels`` lists; a ``critical`` flag for each static rule;
-and, kept apart, the ``effective_level`` rule that finds the log line's own
-log level. A keyword list entry is a single keyword or a group of keywords
-in square brackets, such as ``[failed, FAILED, Failed]``; every keyword in a
-group counts on its own.
+the ``accepted_log_levels`` and ``show_log_levels`` lists; a ``critical``
+flag for each static rule; and, kept apart, the ``effective_level`` rule
+that finds the log line's own log level and the ``timestamp`` rule that
+says where the timestamp stands. A keyword list entry is a single keyword or
+a group of keywords in square brackets, such as ``[failed, FAILED,
+Failed]``; every keyword in a group counts on its own.
 
 Mistakes in the file stop the run with a message that says what is wrong and
 where. A misspelled name must never make a list or a setting disappear
@@ -30,6 +30,7 @@ _STATIC_RULES = (
     "missing_log_level",
     "invalid_log_level",
     "embedded_log_level",
+    "invalid_timestamp",
     "interrupted_log_line",
 )
 _TOP_LEVEL_NAMES = (
@@ -38,6 +39,7 @@ _TOP_LEVEL_NAMES = (
     "show_log_levels",
     "static_rules",
     "effective_level",
+    "timestamp",
 )
 
 _NonEmptyText = Annotated[str, StringConstraints(min_length=1)]
@@ -83,6 +85,18 @@ class EffectiveLevelRule:
 
 
 @dataclass(frozen=True, slots=True)
+class TimestampRule:
+    """Where the timestamp stands on a log line.
+
+    Attributes:
+        word: The position of the word that holds the timestamp, counted
+            from 1 and separated by spaces.
+    """
+
+    word: int
+
+
+@dataclass(frozen=True, slots=True)
 class CriticalFlags:
     """Which static rules present their log lines as critical findings.
 
@@ -95,12 +109,15 @@ class CriticalFlags:
         invalid_log_level: The rule for log lines where something other
             than an accepted log level stands there.
         embedded_log_level: The rule for log lines with an embedded log level.
+        invalid_timestamp: The rule for log lines whose timestamp is missing
+            or cannot be read.
         interrupted_log_line: The rule for interrupted log lines.
     """
 
     missing_log_level: bool
     invalid_log_level: bool
     embedded_log_level: bool
+    invalid_timestamp: bool
     interrupted_log_line: bool
 
 
@@ -117,6 +134,7 @@ class FilteringRules:
         show_log_levels: The effective log levels whose log lines are shown.
         critical: The ``critical`` flag of each static rule.
         effective_level: The rule that finds the effective log level.
+        timestamp: The rule that says where the timestamp stands.
     """
 
     must_show: KeywordList
@@ -126,6 +144,7 @@ class FilteringRules:
     show_log_levels: tuple[str, ...]
     critical: CriticalFlags
     effective_level: EffectiveLevelRule
+    timestamp: TimestampRule
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,7 +152,8 @@ class LoadedRules:
     """The result of reading filtering_rules.yaml.
 
     Attributes:
-        rules: The filter lists and the effective level rule.
+        rules: The filter lists, the effective level rule and the timestamp
+            rule.
         warnings: Messages about settings that were missing and given their
             default value.
     """
@@ -157,6 +177,10 @@ class _EffectiveLevelFile(_Strict):
     brackets: Annotated[str, StringConstraints(min_length=2, max_length=2)]
 
 
+class _TimestampFile(_Strict):
+    word: Annotated[int, Field(ge=1)]
+
+
 class _StaticRuleFile(_Strict):
     critical: bool | None = None
 
@@ -165,6 +189,7 @@ class _StaticRulesFile(_Strict):
     missing_log_level: _StaticRuleFile | None = None
     invalid_log_level: _StaticRuleFile | None = None
     embedded_log_level: _StaticRuleFile | None = None
+    invalid_timestamp: _StaticRuleFile | None = None
     interrupted_log_line: _StaticRuleFile | None = None
 
 
@@ -176,6 +201,7 @@ class _RulesFile(_Strict):
     show_log_levels: list[_NonEmptyText]
     static_rules: _StaticRulesFile | None = None
     effective_level: _EffectiveLevelFile
+    timestamp: _TimestampFile
 
 
 def load_filtering_rules(path: Path) -> LoadedRules:
@@ -185,8 +211,8 @@ def load_filtering_rules(path: Path) -> LoadedRules:
         path: The file to read.
 
     Returns:
-        The filter lists, the critical flags, the effective level rule and
-        any warnings.
+        The filter lists, the critical flags, the effective level rule, the
+        timestamp rule and any warnings.
 
     Raises:
         RulesError: If the file cannot be read, is not valid YAML, or breaks
@@ -241,6 +267,7 @@ def load_filtering_rules(path: Path) -> LoadedRules:
         effective_level=EffectiveLevelRule(
             rule.after, rule.brackets[0], rule.brackets[1]
         ),
+        timestamp=TimestampRule(parsed.timestamp.word),
     )
     return LoadedRules(rules, tuple(warnings))
 
@@ -315,6 +342,10 @@ def _describe(error: Any) -> str:
         return f"{where}: must be true or false"
     if kind == "model_type":
         return _expected_section(where, loc)
+    if kind == "int_type":
+        return f"{where}: must be a whole number, for example 1"
+    if kind == "greater_than_equal":
+        return f"{where}: must be 1 or more"
     if kind == "too_short":
         return f"{where}: must hold at least one value"
     if kind == "list_type":
@@ -342,6 +373,8 @@ def _expected_section(where: str, loc: tuple[object, ...]) -> str:
         )
     if loc[0] == "static_rules":
         return f"{where}: write it as {{critical: true}} or {{critical: false}}"
+    if loc[0] == "timestamp":
+        return f"{where}: must have word under it, for example {where}: {{word: 1}}"
     return (
         f"{where}: must have after and brackets under it, for example "
         f'{where}: {{after: ": ", brackets: "[]"}}'
@@ -356,4 +389,6 @@ def _allowed_names(loc: tuple[object, ...]) -> str:
         return "case_sensitive, match_part_of_words, keywords"
     if loc[0] == "static_rules":
         return ", ".join(_STATIC_RULES) if len(loc) == 2 else "critical"
+    if loc[0] == "timestamp":
+        return "word"
     return "after, brackets"

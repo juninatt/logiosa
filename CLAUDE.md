@@ -58,6 +58,11 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   and DEBUG, are effective log levels. A log line without `: ` takes the
   first brackets with an accepted value. The rule that finds the effective
   log level lives in `filtering_rules.yaml`, apart from the filter lists.
+- **Timestamp:** the first word of the log line, in ISO 8601 with a date
+  and a time of day, read in UTC (`src/logiosa/timestamps.py`). A
+  timestamp without a time zone is read as UTC. Which word holds it is the
+  `timestamp` rule in `filtering_rules.yaml`, next to the effective level
+  rule.
 - **Log level filtering:** the `show_log_levels` list selects which
   effective log levels are shown; an empty list selects none. It works
   independently of the keyword lists: a log line it selects is shown even
@@ -96,8 +101,9 @@ Critical findings and static findings are shown **always**.
   and nothing that looks like one, such as `quillon: ready`); a log line
   that contains
   a value from `accepted_log_levels` as a whole word, in any letter case,
-  anywhere except in the brackets where the effective log level belongs; an
-  interrupted log line; and incomplete input.
+  anywhere except in the brackets where the effective log level belongs; a
+  log line whose timestamp is missing or cannot be read; an interrupted log
+  line; and incomplete input.
 - Each static rule except incomplete input has a `critical` flag in
   `filtering_rules.yaml`. When it is missing, the rule is critical and the
   tool warns. Incomplete input is always written first.

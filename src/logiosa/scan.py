@@ -23,7 +23,12 @@ from logiosa.io import (
 from logiosa.rules import FilteringRules
 
 _STATIC_RULE_SOURCES = frozenset(
-    {"missing_log_level", "invalid_log_level", "embedded_log_level"}
+    {
+        "missing_log_level",
+        "invalid_log_level",
+        "embedded_log_level",
+        "invalid_timestamp",
+    }
 )
 
 

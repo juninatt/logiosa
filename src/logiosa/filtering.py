@@ -3,9 +3,10 @@
 A log line is shown when any of these holds:
 
 - the ``must_show`` list matches it (a critical finding);
-- a static rule finds it: it has no accepted effective log level, or it
-  holds an embedded log level (a static finding, or a critical finding when
-  the rule's ``critical`` flag is set);
+- a static rule finds it: it has no accepted effective log level, it holds
+  an embedded log level, or its timestamp is missing or cannot be read (a
+  static finding, or a critical finding when the rule's ``critical`` flag is
+  set);
 - the ``show_log_levels`` list selects its effective log level;
 - the ``show`` list matches it and the ``ignore`` list does not (a finding).
 
@@ -25,6 +26,7 @@ from dataclasses import dataclass
 
 from logiosa.levels import LogLevelFinder, LogLevels
 from logiosa.rules import FilteringRules, KeywordList
+from logiosa.timestamps import Timestamp, TimestampReader
 
 _WORD_CHARACTER = re.compile(r"\w")
 
@@ -38,8 +40,10 @@ class Match:
             filtering_rules.yaml, such as ``must_show``, ``show_log_levels``
             or ``invalid_log_level``.
         value: The keyword or log level that matched, or what stands where
-            the effective log level belongs. None for ``missing_log_level``
-            when nothing stands there.
+            the effective log level belongs, or the word where the timestamp
+            belongs. None for ``missing_log_level`` when nothing stands
+            there, and for ``invalid_timestamp`` when the log line has no
+            such word.
     """
 
     source: str
@@ -60,6 +64,7 @@ class Decision:
             ``show``, ``show_log_levels``, static rules.
         ignored: Every ``ignore`` keyword that matched the log line.
         levels: The effective log level and embedded log levels found.
+        timestamp: The timestamp of the log line.
     """
 
     shown: bool
@@ -67,6 +72,7 @@ class Decision:
     matches: tuple[Match, ...]
     ignored: tuple[Match, ...]
     levels: LogLevels
+    timestamp: Timestamp
 
     @property
     def conflicts(self) -> tuple[Match, ...]:
@@ -87,6 +93,7 @@ class LogLineFilter:
             rules: The filter lists and settings from filtering_rules.yaml.
         """
         self._finder = LogLevelFinder(rules.accepted_log_levels, rules.effective_level)
+        self._timestamps = TimestampReader(rules.timestamp)
         self._must_show = _KeywordMatcher(rules.must_show)
         self._show = _KeywordMatcher(rules.show)
         self._ignore = _KeywordMatcher(rules.ignore)
@@ -104,6 +111,7 @@ class LogLineFilter:
             and every list and static rule that matched it.
         """
         levels = self._finder.find(text)
+        timestamp = self._timestamps.read(text)
         if levels.level_span is None:
             parts: tuple[str, ...] = (text,)
         else:
@@ -132,8 +140,15 @@ class LogLineFilter:
                 for value in dict.fromkeys(levels.embedded_log_levels)
             ]
             critical = critical or self._critical.embedded_log_level
+        if timestamp.is_invalid:
+            matches.append(Match("invalid_timestamp", timestamp.word))
+            critical = critical or self._critical.invalid_timestamp
 
-        static = levels.has_no_log_level or levels.has_embedded_log_level
+        static = (
+            levels.has_no_log_level
+            or levels.has_embedded_log_level
+            or timestamp.is_invalid
+        )
         shown = critical or static or selected or (bool(show) and not ignore)
         return Decision(
             shown=shown,
@@ -141,6 +156,7 @@ class LogLineFilter:
             matches=tuple(matches),
             ignored=tuple(Match("ignore", keyword) for keyword in ignore),
             levels=levels,
+            timestamp=timestamp,
         )
 
 
