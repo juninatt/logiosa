@@ -37,7 +37,7 @@ _FINDS = {
     ),
     "invalid_timestamp": (
         "a log line whose timestamp is missing or cannot be read: the word "
-        "named by the timestamp rule in filtering_rules.yaml is not an ISO "
+        "named by the timestamp rule in log_format.yaml is not an ISO "
         "8601 timestamp with a date and a time of day"
     ),
     "interrupted_log_line": (

@@ -53,7 +53,19 @@ Both install the command `logiosa` and its short alias `lo`.
 ## Usage
 
 Put a `filtering_rules.yaml` with your filter lists in the folder you run
-the command in, or name it with `--rules`:
+the command in, or name it with `--rules`. Next to it, `log_format.yaml`
+describes how your log files are written: where the log level and the
+timestamp stand.
+
+```
+effective_level:
+  after: ": "
+  brackets: "[]"
+timestamp:
+  word: 1
+```
+
+Then scan:
 
 ```
 lo scan logs\*.log.gz

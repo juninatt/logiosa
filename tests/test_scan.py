@@ -28,6 +28,9 @@ static_rules:
   embedded_log_level: {critical: false}
   invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
+"""
+
+LOG_FORMAT = """\
 effective_level:
   after: ": "
   brackets: "[]"
@@ -49,6 +52,7 @@ LOG = """\
 @pytest.fixture
 def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / "filtering_rules.yaml").write_text(RULES, encoding="utf-8")
+    (tmp_path / "log_format.yaml").write_text(LOG_FORMAT, encoding="utf-8")
     (tmp_path / "a.log").write_text(LOG, encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     return tmp_path
@@ -131,12 +135,26 @@ def test_rules_option_names_another_file(
         RULES.replace("show_log_levels: [WARN]", "show_log_levels: []"),
         encoding="utf-8",
     )
+    (other / "log_format.yaml").write_text(LOG_FORMAT, encoding="utf-8")
     (folder / "filtering_rules.yaml").unlink()
+    (folder / "log_format.yaml").unlink()
 
     lines = _scan("a.log", "--rules", str(rules))
 
     assert "Selected by show_log_levels (0)" in lines
     assert (other / "static_rules.yaml").is_file()
+
+
+def test_missing_log_format_file_stops_and_says_where_it_looked(
+    folder: Path,
+) -> None:
+    (folder / "log_format.yaml").unlink()
+
+    result = runner.invoke(app, ["scan", "a.log"])
+
+    assert result.exit_code == 2
+    assert str(folder / "log_format.yaml") in result.output
+    assert "cannot be read" in result.output
 
 
 def test_missing_rules_file_stops_and_says_where_it_looked(folder: Path) -> None:

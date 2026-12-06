@@ -40,12 +40,23 @@ static_rules:
   embedded_log_level: {critical: true}
   invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
+"""
+
+LOG_FORMAT = """\
 effective_level:
   after: ": "
   brackets: "[]"
 timestamp:
   word: 1
 """
+
+
+def _write_rules(folder: Path, text: str, name: str = "filtering_rules.yaml") -> Path:
+    """Write the filter lists, and log_format.yaml next to them."""
+    (folder / "log_format.yaml").write_text(LOG_FORMAT, encoding="utf-8")
+    path = folder / name
+    path.write_text(text, encoding="utf-8")
+    return path
 
 
 # Reading filtering_rules.yaml
@@ -61,8 +72,7 @@ timestamp:
     ids=["misspelled", "wrong letter case", "missing"],
 )
 def test_must_show_list_cannot_disappear_quietly(tmp_path: Path, broken: str) -> None:
-    path = tmp_path / "filtering_rules.yaml"
-    path.write_text(broken, encoding="utf-8")
+    path = _write_rules(tmp_path, broken)
 
     with pytest.raises(RulesError, match="must_show: is missing"):
         load_filtering_rules(path)
@@ -95,8 +105,7 @@ def test_must_show_list_cannot_disappear_quietly(tmp_path: Path, broken: str) ->
 def test_static_rule_cannot_become_less_critical_quietly(
     tmp_path: Path, broken: str, problem: str | None
 ) -> None:
-    path = tmp_path / "filtering_rules.yaml"
-    path.write_text(broken, encoding="utf-8")
+    path = _write_rules(tmp_path, broken)
 
     if problem is None:
         loaded = load_filtering_rules(path)
@@ -292,7 +301,7 @@ def test_lo_scan_writes_every_critical_and_static_finding(
         "  keywords: [quil, t]",
     ).replace("{critical: true}", "{critical: false}")
     assert "keywords: [quil, t]" in hide_everything
-    (tmp_path / "filtering_rules.yaml").write_text(hide_everything, encoding="utf-8")
+    _write_rules(tmp_path, hide_everything)
     lines = [
         "2026-01-01T08:00:01 quillon: [INFO] overheated",
         "2026-01-01T08:00:02 quillon: [NOTICE] bramble",
@@ -331,7 +340,7 @@ def test_lo_scan_writes_every_critical_and_static_finding(
 def _scan_period(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lines: list[str], *period: str
 ) -> list[str]:
-    (tmp_path / "filtering_rules.yaml").write_text(RULES, encoding="utf-8")
+    _write_rules(tmp_path, RULES)
     (tmp_path / "a.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     result = CliRunner().invoke(app, ["scan", "a.log", *period])
@@ -375,7 +384,7 @@ def test_critical_and_static_findings_outside_the_period_are_always_counted(
     critical = RULES.replace(
         "invalid_log_level: {critical: true}", "invalid_log_level: {critical: false}"
     )
-    (tmp_path / "rules.yaml").write_text(critical, encoding="utf-8")
+    _write_rules(tmp_path, critical, "rules.yaml")
 
     output = _scan_period(
         tmp_path, monkeypatch, lines, "--from", "08:00", "--rules", "rules.yaml"

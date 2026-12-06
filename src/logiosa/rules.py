@@ -1,15 +1,19 @@
-"""Reading the filter lists from filtering_rules.yaml.
+"""Reading the filter lists and the log format.
 
-The file holds three keyword lists, ``must_show``, ``show`` and ``ignore``,
-each with its own ``case_sensitive`` and ``match_part_of_words`` settings;
-the ``accepted_log_levels`` and ``show_log_levels`` lists; a ``critical``
-flag for each static rule; and, kept apart, the ``effective_level`` rule
-that finds the log line's own log level and the ``timestamp`` rule that
-says where the timestamp stands. A keyword list entry is a single keyword or
-a group of keywords in square brackets, such as ``[failed, FAILED,
-Failed]``; every keyword in a group counts on its own.
+filtering_rules.yaml says what the user wants to see. It holds three keyword
+lists, ``must_show``, ``show`` and ``ignore``, each with its own
+``case_sensitive`` and ``match_part_of_words`` settings; the
+``accepted_log_levels`` and ``show_log_levels`` lists; and a ``critical``
+flag for each static rule. A keyword list entry is a single keyword or a
+group of keywords in square brackets, such as ``[failed, FAILED, Failed]``;
+every keyword in a group counts on its own.
 
-Mistakes in the file stop the run with a message that says what is wrong and
+log_format.yaml, in the same folder, says how the log files are written:
+the ``effective_level`` rule that finds the log line's own log level and the
+``timestamp`` rule that says where the timestamp stands. It changes only
+when the log format changes.
+
+Mistakes in either file stop the run with a message that says what is wrong and
 where. A misspelled name must never make a list or a setting disappear
 quietly, because a missing ``must_show`` list would hide critical findings.
 A missing ``case_sensitive`` setting is not a mistake: the list is
@@ -33,20 +37,21 @@ _STATIC_RULES = (
     "invalid_timestamp",
     "interrupted_log_line",
 )
-_TOP_LEVEL_NAMES = (
+_FILTERING_NAMES = (
     *_KEYWORD_LISTS,
     "accepted_log_levels",
     "show_log_levels",
     "static_rules",
-    "effective_level",
-    "timestamp",
 )
+_LOG_FORMAT_NAMES = ("effective_level", "timestamp")
+
+LOG_FORMAT_FILE = "log_format.yaml"
 
 _NonEmptyText = Annotated[str, StringConstraints(min_length=1)]
 
 
 class RulesError(Exception):
-    """Raised when filtering_rules.yaml cannot be read or breaks a rule."""
+    """Raised when filtering_rules.yaml or log_format.yaml cannot be used."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,7 +128,7 @@ class CriticalFlags:
 
 @dataclass(frozen=True, slots=True)
 class FilteringRules:
-    """Everything filtering_rules.yaml decides.
+    """Everything filtering_rules.yaml and log_format.yaml decide.
 
     Attributes:
         must_show: Keywords whose log lines are critical findings.
@@ -133,8 +138,10 @@ class FilteringRules:
             levels.
         show_log_levels: The effective log levels whose log lines are shown.
         critical: The ``critical`` flag of each static rule.
-        effective_level: The rule that finds the effective log level.
-        timestamp: The rule that says where the timestamp stands.
+        effective_level: The rule from log_format.yaml that finds the
+            effective log level.
+        timestamp: The rule from log_format.yaml that says where the
+            timestamp stands.
     """
 
     must_show: KeywordList
@@ -149,11 +156,10 @@ class FilteringRules:
 
 @dataclass(frozen=True, slots=True)
 class LoadedRules:
-    """The result of reading filtering_rules.yaml.
+    """The result of reading filtering_rules.yaml and log_format.yaml.
 
     Attributes:
-        rules: The filter lists, the effective level rule and the timestamp
-            rule.
+        rules: The filter lists and the log format.
         warnings: Messages about settings that were missing and given their
             default value.
     """
@@ -200,35 +206,30 @@ class _RulesFile(_Strict):
     accepted_log_levels: Annotated[list[_NonEmptyText], Field(min_length=1)]
     show_log_levels: list[_NonEmptyText]
     static_rules: _StaticRulesFile | None = None
+
+
+class _LogFormatFile(_Strict):
     effective_level: _EffectiveLevelFile
     timestamp: _TimestampFile
 
 
 def load_filtering_rules(path: Path) -> LoadedRules:
-    """Read and check filtering_rules.yaml.
+    """Read and check filtering_rules.yaml and the log_format.yaml next to it.
 
     Args:
-        path: The file to read.
+        path: The filtering_rules.yaml to read. log_format.yaml is read from
+            the same folder.
 
     Returns:
-        The filter lists, the critical flags, the effective level rule, the
-        timestamp rule and any warnings.
+        The filter lists, the critical flags, the log format and any
+        warnings.
 
     Raises:
-        RulesError: If the file cannot be read, is not valid YAML, or breaks
-            a rule of the format. The message names the file and every
+        RulesError: If a file cannot be read, is not valid YAML, or breaks a
+            rule of its format. The message names the file and every
             mistake found.
     """
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as error:
-        raise RulesError(f"{path}: cannot be read: {error.strerror}") from error
-    try:
-        data = yaml.safe_load(text)
-    except yaml.YAMLError as error:
-        raise RulesError(f"{path}: is not valid YAML: {error}") from error
-    if data is None:
-        raise RulesError(f"{path}: is empty")
+    data = _read(path)
     problems = [
         problem
         for name in _KEYWORD_LISTS
@@ -237,9 +238,11 @@ def load_filtering_rules(path: Path) -> LoadedRules:
     try:
         parsed = _RulesFile.model_validate(data)
     except ValidationError as error:
-        _fail(path, [_describe(e) for e in error.errors()] + problems)
+        described = [_describe(e, _FILTERING_NAMES) for e in error.errors()]
+        _fail(path, described + problems)
     if problems:
         _fail(path, problems)
+    log_format = _load_log_format(path.parent / LOG_FORMAT_FILE)
 
     warnings = [
         f"{name}: case_sensitive is missing; the list is case-sensitive"
@@ -256,7 +259,7 @@ def load_filtering_rules(path: Path) -> LoadedRules:
                 f"static_rules > {name}: critical is missing; the rule is critical"
             )
         flags[name] = True if flag is None else flag
-    rule = parsed.effective_level
+    rule = log_format.effective_level
     rules = FilteringRules(
         must_show=_keyword_list("must_show", parsed.must_show),
         show=_keyword_list("show", parsed.show),
@@ -267,9 +270,33 @@ def load_filtering_rules(path: Path) -> LoadedRules:
         effective_level=EffectiveLevelRule(
             rule.after, rule.brackets[0], rule.brackets[1]
         ),
-        timestamp=TimestampRule(parsed.timestamp.word),
+        timestamp=TimestampRule(log_format.timestamp.word),
     )
     return LoadedRules(rules, tuple(warnings))
+
+
+def _load_log_format(path: Path) -> _LogFormatFile:
+    """Read and check log_format.yaml."""
+    data = _read(path)
+    try:
+        return _LogFormatFile.model_validate(data)
+    except ValidationError as error:
+        _fail(path, [_describe(e, _LOG_FORMAT_NAMES) for e in error.errors()])
+
+
+def _read(path: Path) -> object:
+    """Read a YAML file that must exist and hold something."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as error:
+        raise RulesError(f"{path}: cannot be read: {error.strerror}") from error
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        raise RulesError(f"{path}: is not valid YAML: {error}") from error
+    if data is None:
+        raise RulesError(f"{path}: is empty")
+    return data
 
 
 def _fail(path: Path, problems: list[str]) -> NoReturn:
@@ -319,8 +346,11 @@ def _keyword_list(name: str, parsed: _KeywordListFile) -> KeywordList:
     )
 
 
-def _describe(error: Any) -> str:
-    """Turn one pydantic error into a message a user of the file understands."""
+def _describe(error: Any, names: tuple[str, ...]) -> str:
+    """Turn one pydantic error into a message a user of the file understands.
+
+    ``names`` are the names that may stand at the top of the file.
+    """
     loc: tuple[object, ...] = error["loc"]
     where = " > ".join(
         f"entry {part + 1}" if isinstance(part, int) else str(part) for part in loc
@@ -328,7 +358,7 @@ def _describe(error: Any) -> str:
     kind = error["type"]
     if kind == "extra_forbidden":
         return f"{where}: unknown name; the allowed names here are " + (
-            _allowed_names(loc)
+            _allowed_names(loc, names)
         )
     if kind == "missing":
         return f"{where}: is missing"
@@ -341,7 +371,7 @@ def _describe(error: Any) -> str:
     if kind == "bool_type":
         return f"{where}: must be true or false"
     if kind == "model_type":
-        return _expected_section(where, loc)
+        return _expected_section(where, loc, names)
     if kind == "int_type":
         return f"{where}: must be a whole number, for example 1"
     if kind == "greater_than_equal":
@@ -353,10 +383,11 @@ def _describe(error: Any) -> str:
     return f"{where}: {error['msg']}"
 
 
-def _expected_section(where: str, loc: tuple[object, ...]) -> str:
+def _expected_section(
+    where: str, loc: tuple[object, ...], names: tuple[str, ...]
+) -> str:
     """Say how a name that needs settings under it is written."""
     if not loc:
-        names = list(_TOP_LEVEL_NAMES)
         return (
             f"the file: must hold the names {', '.join(names[:-1])} and "
             f"{names[-1]}, each followed by a colon"
@@ -381,10 +412,10 @@ def _expected_section(where: str, loc: tuple[object, ...]) -> str:
     )
 
 
-def _allowed_names(loc: tuple[object, ...]) -> str:
+def _allowed_names(loc: tuple[object, ...], names: tuple[str, ...]) -> str:
     """Name what may stand at the level of the last part of ``loc``."""
     if len(loc) <= 1:
-        return ", ".join(_TOP_LEVEL_NAMES)
+        return ", ".join(names)
     if loc[0] in _KEYWORD_LISTS:
         return "case_sensitive, match_part_of_words, keywords"
     if loc[0] == "static_rules":

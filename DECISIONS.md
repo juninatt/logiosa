@@ -122,7 +122,7 @@ everything else.
 ## D-016 The timestamp is read in UTC, and a broken one is a static finding (2026-12-06)
 
 **Decision:** The timestamp of a log line is the word that the `timestamp`
-rule in `filtering_rules.yaml` names, the first word in the log files at
+rule in `log_format.yaml` (D-019) names, the first word in the log files at
 hand, written in ISO 8601 with a date and a time of day. The time zone in
 the timestamp is used; a timestamp without one is read as UTC. A log line
 whose timestamp is missing or cannot be read is found by the static rule
@@ -131,9 +131,7 @@ rules.
 
 **Why:** The log files are written in UTC, so no time zone needs to be
 guessed. A broken timestamp means the log format is broken, as with a
-missing log level, so it must be seen. The rule is kept in
-`filtering_rules.yaml` next to the effective level rule, because both
-describe the log format rather than what the user wants to see.
+missing log level, so it must be seen.
 
 **Consequences:**
 
@@ -190,3 +188,21 @@ bytes used to be replaced without notice when the file was read.
   its last log line.
 - A log file that lacks its end, without any interrupted log line, is not
   found yet.
+
+## D-019 The log format is described in log_format.yaml (2026-12-06)
+
+**Decision:** The rules that describe how the log files are written, the
+`effective_level` rule and the `timestamp` rule, are kept in
+`log_format.yaml`, in the same folder as `filtering_rules.yaml`, also when
+that folder is given with `--rules`. A missing `log_format.yaml` stops the
+run with its full path. The `critical` flags of the static rules stay in
+`filtering_rules.yaml`.
+
+**Why:** `filtering_rules.yaml` says what the user wants to see and changes
+often. The log format changes only when the system that writes the logs
+changes, and one log format can serve several sets of filter lists.
+
+**Consequences:**
+
+- A `filtering_rules.yaml` that still holds `effective_level` or
+  `timestamp` stops the run; the two sections move to `log_format.yaml`.
