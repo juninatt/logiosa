@@ -6,9 +6,13 @@ four groups of shown log lines, and a summary. Every group is written, also
 when it is empty, so an empty group is never mistaken for a missing one.
 With a time period, the summary always states how many critical findings,
 static findings and other log lines lay outside it.
+
+With an HTML report, the terminal shows only what must be seen at once:
+incomplete input, warnings, the summary and where the report was written.
 """
 
 from collections.abc import Iterator, Sequence
+from pathlib import Path
 
 from logiosa.filtering import Match
 from logiosa.scan import Group, OutsidePeriod, ScanResult, ShownLogLine
@@ -24,16 +28,7 @@ def render(result: ScanResult, warnings: Sequence[str]) -> Iterator[str]:
     Yields:
         One line of text at a time, without line endings.
     """
-    if result.incomplete:
-        yield f"Incomplete input ({len(result.incomplete)})"
-        for incomplete in result.incomplete:
-            yield f"  {incomplete.source}:{incomplete.line_no}  {incomplete.reason}"
-        yield ""
-    if warnings:
-        yield f"Warnings ({len(warnings)})"
-        for warning in warnings:
-            yield f"  {warning}"
-        yield ""
+    yield from _incomplete_and_warnings(result, warnings)
     if result.skipped:
         yield f"Skipped files ({len(result.skipped)})"
         for skipped in result.skipped:
@@ -47,9 +42,54 @@ def render(result: ScanResult, warnings: Sequence[str]) -> Iterator[str]:
         for item in shown:
             yield from _log_line(item)
         yield ""
+    yield from summary(result)
+
+
+def render_brief(
+    result: ScanResult, warnings: Sequence[str], report: Path
+) -> Iterator[str]:
+    """Yield the lines written in the terminal when an HTML report is written.
+
+    Args:
+        result: What the run found.
+        warnings: The warnings from reading filtering_rules.yaml.
+        report: The HTML report written.
+
+    Yields:
+        One line of text at a time, without line endings.
+    """
+    yield from _incomplete_and_warnings(result, warnings)
+    yield from summary(result)
+    yield f"Report written to {report}"
+
+
+def summary(result: ScanResult) -> Iterator[str]:
+    """Yield the summary, and the count outside the time period if one is given.
+
+    Args:
+        result: What the run found.
+
+    Yields:
+        One line of text at a time, without line endings.
+    """
     yield _summary(result)
     if result.outside is not None:
         yield _outside(result.outside)
+
+
+def _incomplete_and_warnings(
+    result: ScanResult, warnings: Sequence[str]
+) -> Iterator[str]:
+    if result.incomplete:
+        yield f"Incomplete input ({len(result.incomplete)})"
+        for incomplete in result.incomplete:
+            yield f"  {incomplete.source}:{incomplete.line_no}  {incomplete.reason}"
+        yield ""
+    if warnings:
+        yield f"Warnings ({len(warnings)})"
+        for warning in warnings:
+            yield f"  {warning}"
+        yield ""
 
 
 def _log_line(item: ShownLogLine) -> Iterator[str]:
@@ -80,7 +120,7 @@ def _summary(result: ScanResult) -> str:
         )
     return (
         f"Read {_count(result.log_lines_read, 'log line')} from "
-        f"{_count(result.files_read, 'file')}: {', '.join(counts)}."
+        f"{_count(len(result.files), 'file')}: {', '.join(counts)}."
     )
 
 

@@ -4,6 +4,7 @@ Every mechanism that selects or hides log lines gets a case here.
 """
 
 import gzip
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from typer.testing import CliRunner
 
 from logiosa.cli import app
 from logiosa.filtering import LogLineFilter
+from logiosa.html_report import ReportHeader, render_html
 from logiosa.levels import LogLevelFinder
 from logiosa.rules import (
     CriticalFlags,
@@ -21,6 +23,9 @@ from logiosa.rules import (
     TimestampRule,
     load_filtering_rules,
 )
+from logiosa.scan import ScanResult
+
+_NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
 RULES = """\
 must_show:
@@ -300,35 +305,44 @@ def test_ignore_cannot_hide_an_interrupted_log_line(
 # Writing the result
 
 
-def test_lo_scan_writes_every_critical_and_static_finding(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+_HIDDEN_BY_IGNORE = [
+    "2026-01-01T08:00:01 quillon: [INFO] overheated",
+    "2026-01-01T08:00:02 quillon: [NOTICE] bramble",
+    "2026-01-01T08:00:03 quillon: bramble",
+    "2026-01-01T08:00:04 quillon: [INFO] bramble error",
+    "quillon: [INFO] bramble",
+    "2026-01-01T25:00:00 quillon: [INFO] bramble",
+    "2026-01-01T08:00:07 quillon: [INFO] bramble",
+    "2026-01-01T08:00:08 quillon: [INFO] logs fetched",
+]
+
+
+def _write_input_that_ignore_hides(folder: Path) -> None:
+    """Write rules that hide all they can, and log files a.log, b.log.gz, c.log."""
     hide_everything = RULES.replace(
         "ignore:\n  case_sensitive: true\n  keywords: []",
         "ignore:\n  case_sensitive: false\n  match_part_of_words: true\n"
         "  keywords: [quil, t]",
     ).replace("{critical: true}", "{critical: false}")
     assert "keywords: [quil, t]" in hide_everything
-    _write_rules(tmp_path, hide_everything)
-    lines = [
-        "2026-01-01T08:00:01 quillon: [INFO] overheated",
-        "2026-01-01T08:00:02 quillon: [NOTICE] bramble",
-        "2026-01-01T08:00:03 quillon: bramble",
-        "2026-01-01T08:00:04 quillon: [INFO] bramble error",
-        "quillon: [INFO] bramble",
-        "2026-01-01T25:00:00 quillon: [INFO] bramble",
-        "2026-01-01T08:00:07 quillon: [INFO] bramble",
-        "2026-01-01T08:00:08 quillon: [INFO] logs fetched",
-    ]
-    (tmp_path / "a.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _write_rules(folder, hide_everything)
+    text = "\n".join(_HIDDEN_BY_IGNORE) + "\n"
+    (folder / "a.log").write_text(text, encoding="utf-8")
     data = gzip.compress(b"2026-01-01T08:00:09 quillon: [INFO] bramble\n" * 50)
-    (tmp_path / "b.log.gz").write_bytes(data[: len(data) // 2])
-    (tmp_path / "c.log").write_bytes(
+    (folder / "b.log.gz").write_bytes(data[: len(data) // 2])
+    (folder / "c.log").write_bytes(
         b"2026-01-01T08:00:01 quillon: [INFO] bram2026-01-01T08:00:02 quillon:\n"
         b"2026-01-01T08:00:03 quillon: [INFO] bram\xff\n"
         b"2026-01-01T08:00:04 quillon: [INFO] bramble\n"
         b"2026-01-01T08:00:05 quillon: [INFO] bram"
     )
+
+
+def test_lo_scan_writes_every_critical_and_static_finding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_input_that_ignore_hides(tmp_path)
+    lines = _HIDDEN_BY_IGNORE
     monkeypatch.chdir(tmp_path)
 
     result = CliRunner().invoke(app, ["scan", "a.log", "b.log.gz", "c.log"])
@@ -342,6 +356,39 @@ def test_lo_scan_writes_every_critical_and_static_finding(
     assert f"  a.log:8  {lines[-1]}" not in output
     shown = {line.split()[0] for line in output if line.startswith("  c.log:")}
     assert shown == {"c.log:1", "c.log:2", "c.log:4"}
+
+
+def test_html_report_holds_every_critical_and_static_finding_unfolded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_input_that_ignore_hides(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    result = CliRunner().invoke(
+        app, ["scan", "a.log", "b.log.gz", "c.log", "--html", "report.html"]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert result.output.startswith("Incomplete input (1)")
+    page = (tmp_path / "report.html").read_text(encoding="utf-8")
+    unfolded = page[: page.index("<details")]
+    assert "<h2>Incomplete input (1)</h2>" in unfolded
+    for number in range(1, 7):
+        assert f'a.log:{number}"' in unfolded
+    for number in (1, 2, 4):
+        assert f'c.log:{number}"' in unfolded
+    assert 'a.log:7"' not in page
+    assert 'a.log:8"' not in page
+
+
+def test_html_report_style_never_hides_a_log_line() -> None:
+    page = render_html(ScanResult(), ["a warning"], _QUIET, ReportHeader(_NOW, ()))
+    style = page[page.index("<style>") : page.index("</style>")]
+
+    hiding = [rule for rule in style.splitlines() if "display: none" in rule]
+    assert hiding == [".folded { display: none; font-weight: normal; color: #555; }"]
+    assert "visibility" not in style
+    assert page.index("<h2>Warnings (1)</h2>") < page.index("<h2>Critical findings")
 
 
 # The time period, the only exception: log lines outside it are counted

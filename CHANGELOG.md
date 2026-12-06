@@ -47,6 +47,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with the log request, recognised by the `log_request` list in
   `log_format.yaml`, nor reaches 23:55 UTC. It is shown on the last log line
   of the file, whatever the time period.
+- `lo scan --html report.html` writes the report as one self-contained HTML
+  file that fetches nothing. Within each group the log lines stand under a
+  heading per list or static rule and value, what matched is coloured, an
+  `ignore` keyword is struck through, and a search marks log lines without
+  hiding any. The terminal then shows only incomplete input, warnings, the
+  summary and where the report was written.
 - `lo scan --from` and `--to` read only the log lines of a time period, given
   as clock times in UTC. The summary counts the critical findings, static
   findings and other log lines outside it.

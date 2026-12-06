@@ -89,6 +89,11 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   `src/logiosa/report.py`). `static_rules.yaml` is written next to
   `filtering_rules.yaml` on every run (`src/logiosa/static_rules.py`).
   Incomplete input has no `critical` flag: it is always written first.
+- **HTML report:** `lo scan --html report.html` writes the same content as
+  one self-contained HTML file, each log line under every heading of a list
+  or static rule it matches, across the groups; the terminal then shows
+  only incomplete input, warnings and the summary
+  (`src/logiosa/html_report.py`, D-021).
 - **Time period:** `lo scan --from 08:00 --to 09:30` reads only the log
   lines whose time of day in UTC lies inside it; both ends are included,
   and `--to` covers the whole of the last unit written

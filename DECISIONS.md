@@ -232,3 +232,36 @@ to a time of day, so a time period must not hide it.
 - An empty `log_request` list means that the newest log file always gets
   the finding.
 - Comparing several log files by their timestamps comes later.
+
+## D-021 The HTML report groups log lines by what made them shown (2026-12-06)
+
+**Decision:** `lo scan --html <file>` writes one self-contained HTML file
+with the same content as the terminal output, in the same order, after a
+header with the run, the log files, the rule files and any time period.
+Each log line is one line. Within each group it stands under a heading for
+each list or static rule and value that matched it, such as
+`must_show: TimeOut (2)`, and each heading stands in the group of its list
+or static rule: `must_show` in critical findings, a static rule by its
+`critical` flag, `show` in findings and `show_log_levels` in its own group.
+A log line therefore stands in every group and under every heading it
+matches. What matched is coloured; an `ignore` keyword is struck through.
+Critical findings, static findings, warnings and incomplete input cannot
+be folded away, and the search only marks log lines. With `--html` the
+terminal shows incomplete input, warnings, the summary and the full path of
+the report.
+
+**Why:** The logs are confidential, so the report must never fetch anything
+and must be possible to pass on as it is. Several lines per log line give
+too much text; the heading says why a log line is shown and the colour says
+exactly what matched. Nothing is missed by reading only one group or one
+heading. A search or a folded group must never hide a critical finding.
+
+**Consequences:**
+
+- A `show` keyword that `ignore` cancels is not a finding and gets no
+  heading; the log line stands under the headings that show it.
+- The group counts in the report count the log lines in each group, so a
+  log line may count in several; the summary counts each log line once, as
+  in the terminal, and says so.
+- The report holds every shown log line of the run in memory while it is
+  written.

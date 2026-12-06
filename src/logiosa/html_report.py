@@ -1,0 +1,411 @@
+"""Writing the result of a run as one self-contained HTML file.
+
+The report holds all its style and code and fetches nothing, so it opens in
+any browser without a connection and can be passed on as it is (D-021). It
+holds the same content as the terminal output, in the same order, after a
+short header: incomplete input, warnings, skipped files, the four groups
+and the summary.
+
+Within each group the log lines stand under a heading for each list or
+static rule and value that made them shown, such as ``must_show: TimeOut``.
+A heading stands in the group its list or static rule belongs to, so a log
+line stands in every group and under every heading it matches. A ``show``
+keyword that ``ignore`` cancels is not a finding and gets no heading; the
+log line is shown for another reason, under that heading. What matched is
+coloured within the log line; an ``ignore`` keyword is struck through.
+
+Critical findings, static findings, warnings and incomplete input cannot be
+folded away. The search only marks log lines; it hides nothing.
+"""
+
+import html
+from collections import Counter
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from itertools import pairwise
+from pathlib import Path
+
+from logiosa import __version__
+from logiosa.filtering import Decision, Match
+from logiosa.report import summary
+from logiosa.rules import CriticalFlags
+from logiosa.scan import STATIC_RULE_SOURCES, Group, ScanResult, ShownLogLine
+
+_SOURCE_ORDER = (
+    "must_show",
+    "show",
+    "show_log_levels",
+    "missing_log_level",
+    "invalid_log_level",
+    "embedded_log_level",
+    "invalid_timestamp",
+    "interrupted_log_line",
+    "missing_end_of_file",
+)
+
+_FOLDABLE = frozenset({Group.FINDINGS, Group.SHOW_LOG_LEVELS})
+
+_COUNTED_ONCE = (
+    "The summary counts each log line once, in the first group it belongs "
+    "to; in the groups above a log line stands under every heading it matches."
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ReportHeader:
+    """What the run was, for the top of the report.
+
+    Attributes:
+        made: When the report was made, in UTC.
+        rule_files: The rule files used, such as filtering_rules.yaml and
+            log_format.yaml.
+    """
+
+    made: datetime
+    rule_files: tuple[Path, ...]
+
+
+def write_html_report(
+    path: Path,
+    result: ScanResult,
+    warnings: Sequence[str],
+    critical: CriticalFlags,
+    header: ReportHeader,
+) -> None:
+    """Write the HTML report, replacing a file of the same name.
+
+    Args:
+        path: The file to write.
+        result: What the run found.
+        warnings: The warnings from reading filtering_rules.yaml.
+        critical: The ``critical`` flag of each static rule, which decides
+            the group of its heading.
+        header: What the run was.
+
+    Raises:
+        OSError: If the file cannot be written.
+    """
+    text = render_html(result, warnings, critical, header)
+    path.write_bytes(text.encode("utf-8"))
+
+
+def render_html(
+    result: ScanResult,
+    warnings: Sequence[str],
+    critical: CriticalFlags,
+    header: ReportHeader,
+) -> str:
+    """Return the whole HTML report.
+
+    Args:
+        result: What the run found.
+        warnings: The warnings from reading filtering_rules.yaml.
+        critical: The ``critical`` flag of each static rule.
+        header: What the run was.
+
+    Returns:
+        The report as one HTML document.
+    """
+    body = [
+        *_header(result, header),
+        *_incomplete(result),
+        *_warnings(warnings),
+        *_skipped(result),
+        *_groups(result, critical),
+        *_summary(result),
+    ]
+    return _PAGE.format(body="\n".join(body), style=_STYLE, script=_SCRIPT)
+
+
+def heading_group(
+    match: Match, decision: Decision, critical: CriticalFlags
+) -> Group | None:
+    """Return the group a heading for one match stands in.
+
+    Args:
+        match: One list or static rule that matched the log line.
+        decision: The decision the match belongs to.
+        critical: The ``critical`` flag of each static rule.
+
+    Returns:
+        The group, or None for a ``show`` keyword that ``ignore`` cancels.
+    """
+    if match.source == "must_show":
+        return Group.CRITICAL_FINDINGS
+    if match.source in STATIC_RULE_SOURCES:
+        if getattr(critical, match.source):
+            return Group.CRITICAL_FINDINGS
+        return Group.STATIC_FINDINGS
+    if match.source == "show":
+        return None if decision.ignored else Group.FINDINGS
+    return Group.SHOW_LOG_LEVELS
+
+
+_HeadingKey = tuple[str, str | None]
+
+
+def _groups(result: ScanResult, critical: CriticalFlags) -> Iterator[str]:
+    headings: dict[Group, dict[_HeadingKey, list[ShownLogLine]]] = {
+        group: {} for group in Group
+    }
+    lines_in_group: Counter[Group] = Counter()
+    for item in result.shown:
+        groups = set()
+        for match in item.decision.matches:
+            group = heading_group(match, item.decision, critical)
+            if group is None:
+                continue
+            groups.add(group)
+            key = (match.source, match.value)
+            in_heading = headings[group].setdefault(key, [])
+            if not in_heading or in_heading[-1] is not item:
+                in_heading.append(item)
+        lines_in_group.update(groups)
+    for group in Group:
+        yield from _group(group, lines_in_group[group], headings[group])
+
+
+def _group(
+    group: Group, count: int, headings: dict[_HeadingKey, list[ShownLogLine]]
+) -> Iterator[str]:
+    title = f"{html.escape(group.value)} ({count})"
+    if group in _FOLDABLE:
+        yield '<details class="group" open>'
+        yield (
+            f"<summary><h2>{title}"
+            '<span class="folded"> — hidden, click to show</span></h2></summary>'
+        )
+    else:
+        yield '<section class="group">'
+        yield f"<h2>{title}</h2>"
+    if not headings:
+        yield '<p class="none">none</p>'
+    ordered = sorted(headings.items(), key=lambda entry: _rank(entry[0][0]))
+    for (source, value), items in ordered:
+        label = html.escape(_label(source, value))
+        yield f"<h3>{label} ({len(items)})</h3>"
+        yield '<div class="lines">'
+        for item in items:
+            yield _log_line(item)
+        yield "</div>"
+    yield "</details>" if group in _FOLDABLE else "</section>"
+
+
+def _log_line(item: ShownLogLine) -> str:
+    line = item.line
+    where = html.escape(f"{line.source}:{line.line_no}")
+    return (
+        f'<div class="line" title="{where}">{_marked(line.text, item.decision)}</div>'
+    )
+
+
+def _marked(text: str, decision: Decision) -> str:
+    """Return the log line as HTML, with every match coloured."""
+    marks = [
+        (start, min(end, len(text)), _css_class(match.source), match)
+        for match in (*decision.matches, *decision.ignored)
+        for start, end in match.spans
+        if start < min(end, len(text))
+    ]
+    if not marks:
+        return html.escape(text)
+    edges = sorted({0, len(text), *(m[0] for m in marks), *(m[1] for m in marks)})
+    pieces = []
+    for start, end in pairwise(edges):
+        piece = html.escape(text[start:end])
+        covering = [m for m in marks if m[0] <= start and end <= m[1]]
+        if not covering:
+            pieces.append(piece)
+            continue
+        classes = " ".join(dict.fromkeys(m[2] for m in covering))
+        labels = "; ".join(
+            dict.fromkeys(_label(m[3].source, m[3].value) for m in covering)
+        )
+        pieces.append(
+            f'<mark class="{classes}" title="{html.escape(labels)}">{piece}</mark>'
+        )
+    return "".join(pieces)
+
+
+def _css_class(source: str) -> str:
+    if source in STATIC_RULE_SOURCES:
+        return "static"
+    return source.replace("_", "-")
+
+
+def _label(source: str, value: str | None) -> str:
+    return source if value is None else f"{source}: {value}"
+
+
+def _rank(source: str) -> int:
+    return _SOURCE_ORDER.index(source)
+
+
+def _header(result: ScanResult, header: ReportHeader) -> Iterator[str]:
+    made = f"{header.made:%Y-%m-%d %H:%M:%S} UTC, logiosa {__version__}"
+    files = ", ".join(path.name for path in result.files) or "none"
+    rules = "<br>".join(html.escape(str(path)) for path in header.rule_files)
+    yield "<header>"
+    yield "<h1>Logiosa report</h1>"
+    yield "<dl>"
+    yield f"<dt>Run</dt><dd>{html.escape(made)}</dd>"
+    yield f"<dt>Log files</dt><dd>{html.escape(files)}</dd>"
+    yield f"<dt>Rules</dt><dd>{rules}</dd>"
+    if result.outside is not None:
+        period = html.escape(result.outside.period.text)
+        yield f"<dt>Time period</dt><dd>{period}</dd>"
+    yield "</dl>"
+    yield (
+        '<p class="legend">Colours: <mark class="must-show">must_show</mark> '
+        '<mark class="static">static rule</mark> <mark class="show">show</mark> '
+        '<mark class="show-log-levels">show_log_levels</mark> '
+        '<mark class="ignore">ignore</mark></p>'
+    )
+    yield (
+        '<div id="search"><input type="search" placeholder="Search log lines" '
+        'aria-label="Search log lines"> <button type="button" data-step="-1">'
+        'Previous</button> <button type="button" data-step="1">Next</button> '
+        '<span id="count"></span></div>'
+    )
+    yield "</header>"
+
+
+def _incomplete(result: ScanResult) -> Iterator[str]:
+    if not result.incomplete:
+        return
+    yield '<section class="alert">'
+    yield f"<h2>Incomplete input ({len(result.incomplete)})</h2>"
+    yield "<ul>"
+    for incomplete in result.incomplete:
+        text = f"{incomplete.source}:{incomplete.line_no}  {incomplete.reason}"
+        yield f"<li>{html.escape(text)}</li>"
+    yield "</ul>"
+    yield "</section>"
+
+
+def _warnings(warnings: Sequence[str]) -> Iterator[str]:
+    if not warnings:
+        return
+    yield '<section class="alert">'
+    yield f"<h2>Warnings ({len(warnings)})</h2>"
+    yield "<ul>"
+    for warning in warnings:
+        yield f"<li>{html.escape(warning)}</li>"
+    yield "</ul>"
+    yield "</section>"
+
+
+def _skipped(result: ScanResult) -> Iterator[str]:
+    if not result.skipped:
+        return
+    yield "<section>"
+    yield f"<h2>Skipped files ({len(result.skipped)})</h2>"
+    yield "<ul>"
+    for skipped in result.skipped:
+        text = f"{skipped.path} is the same as {skipped.same_as}"
+        yield f"<li>{html.escape(text)}</li>"
+    yield "</ul>"
+    yield "</section>"
+
+
+def _summary(result: ScanResult) -> Iterator[str]:
+    yield '<section class="summary">'
+    yield "<h2>Summary</h2>"
+    for line in summary(result):
+        yield f"<p>{html.escape(line)}</p>"
+    yield f"<p>{html.escape(_COUNTED_ONCE)}</p>"
+    yield "</section>"
+
+
+_PAGE = """\
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logiosa report</title>
+<style>{style}</style>
+</head>
+<body>
+{body}
+<script>{script}</script>
+</body>
+</html>
+"""
+
+_STYLE = """
+body { font-family: system-ui, sans-serif; margin: 0 1.5rem 3rem; color: #1b1b1b; }
+h1 { margin: 1rem 0 0.5rem; }
+h2 { font-size: 1.2rem; margin: 1.5rem 0 0.5rem; display: inline-block; }
+h3 { font-size: 0.95rem; margin: 1rem 0 0.25rem; font-family: ui-monospace, monospace; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; }
+dt { font-weight: 600; }
+dd { margin: 0; }
+header { border-bottom: 1px solid #ccc; padding-bottom: 0.5rem; }
+#search { position: sticky; top: 0; background: #fff; padding: 0.5rem 0; }
+#search input { width: 20rem; }
+#count { margin-left: 0.5rem; }
+.alert { border-left: 6px solid #c62828; background: #fdecea; }
+.alert { padding: 0 1rem 0.5rem; margin-top: 1rem; }
+.group { display: block; margin-top: 1rem; }
+summary { cursor: pointer; }
+.folded { display: none; font-weight: normal; color: #555; }
+details:not([open]) .folded { display: inline; }
+.lines { overflow-x: auto; }
+.line { font-family: ui-monospace, monospace; font-size: 0.85rem; }
+.line { white-space: pre; padding: 1px 4px; }
+.line:nth-child(odd) { background: #f6f6f6; }
+.line.hit { outline: 2px solid #f9a825; }
+.line.current { background: #fff59d; }
+.none { color: #555; }
+mark { color: inherit; border-radius: 2px; }
+mark.ignore { background: #e0e0e0; text-decoration: line-through; color: #555; }
+mark.show-log-levels { background: #c8e6c9; }
+mark.show { background: #bbdefb; }
+mark.static { background: #ffe0b2; }
+mark.must-show { background: #ffcdd2; }
+.summary p { margin: 0.25rem 0; }
+"""
+
+_SCRIPT = """
+(() => {
+  const input = document.querySelector("#search input");
+  const count = document.getElementById("count");
+  const lines = Array.from(document.querySelectorAll(".line"));
+  const number = (n) => n.toLocaleString("en").replace(/,/g, " ");
+  let hits = [];
+  let current = -1;
+  function go(step) {
+    if (hits.length === 0) return;
+    if (current >= 0) hits[current].classList.remove("current");
+    current = (current + step + hits.length) % hits.length;
+    const line = hits[current];
+    const folded = line.closest("details");
+    if (folded && !folded.open) folded.open = true;
+    line.classList.add("current");
+    line.scrollIntoView({ block: "center" });
+  }
+  function search() {
+    const query = input.value.toLowerCase();
+    if (current >= 0) hits[current].classList.remove("current");
+    hits = [];
+    current = -1;
+    for (const line of lines) {
+      const hit = query !== "" && line.textContent.toLowerCase().includes(query);
+      line.classList.toggle("hit", hit);
+      if (hit) hits.push(line);
+    }
+    count.textContent = query === ""
+      ? "" : `${number(hits.length)} of ${number(lines.length)}`;
+    go(1);
+  }
+  input.addEventListener("input", search);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") go(event.shiftKey ? -1 : 1);
+  });
+  for (const button of document.querySelectorAll("#search button")) {
+    button.addEventListener("click", () => go(Number(button.dataset.step)));
+  }
+})();
+"""
