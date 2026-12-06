@@ -34,13 +34,20 @@ class Timestamp:
             line has fewer words.
         time: The timestamp in UTC, or None when it is missing or cannot be
             read.
-        second_timestamp: True when a timestamp of the same form stands
-            later on the log line.
+        span: Where ``word`` stands on the log line, or None.
+        second_span: Where a timestamp of the same form stands later on the
+            log line, or None.
     """
 
     word: str | None
     time: datetime | None
-    second_timestamp: bool = False
+    span: tuple[int, int] | None = None
+    second_span: tuple[int, int] | None = None
+
+    @property
+    def second_timestamp(self) -> bool:
+        """True when a timestamp of the same form stands later on the log line."""
+        return self.second_span is not None
 
     @property
     def is_invalid(self) -> bool:
@@ -58,7 +65,7 @@ class TimestampReader:
             rule: Where the timestamp stands on a log line.
         """
         self._word = rule.word
-        self._forms: dict[str, re.Pattern[str]] = {}
+        self._forms: dict[str, tuple[re.Pattern[str], int]] = {}
 
     def read(self, text: str) -> Timestamp:
         """Read the timestamp of one log line.
@@ -76,11 +83,13 @@ class TimestampReader:
         word = found.group()
         time = _parse(word)
         if time is None:
-            return Timestamp(word, None)
-        second = self._form(word).search(text, found.end()) is not None
-        return Timestamp(word, time, second)
+            return Timestamp(word, None, found.span())
+        pattern, year = self._form(word)
+        second = pattern.search(text, found.end())
+        second_span = None if second is None else (second.start() - year, second.end())
+        return Timestamp(word, time, found.span(), second_span)
 
-    def _form(self, word: str) -> re.Pattern[str]:
+    def _form(self, word: str) -> tuple[re.Pattern[str], int]:
         """Return a pattern for timestamps written in the same form as ``word``.
 
         Every run of digits may hold other digits of the same count; every
@@ -89,20 +98,23 @@ class TimestampReader:
 
         A readable timestamp starts with the digits of the year followed by
         a separator. The pattern starts at that separator and looks back for
-        the digits before it, so the search can skip quickly to it.
+        the digits before it, so the search can skip quickly to it. The
+        number of those digits is returned with the pattern, to find where
+        a match really starts.
         """
         form = word.translate(_ANY_DIGIT_AS_ZERO)
-        pattern = self._forms.get(form)
-        if pattern is None:
+        found = self._forms.get(form)
+        if found is None:
+            parts = [part for part in _DIGITS.split(word) if part]
             digits, separator, *rest = [
                 rf"\d{{{len(part)}}}" if part.isdigit() else re.escape(part)
-                for part in _DIGITS.split(word)
-                if part
+                for part in parts
             ]
             start = rf"{separator}(?<=(?<!\d){digits}{separator})"
             pattern = re.compile(rf"{start}{''.join(rest)}(?!\d)")
-            self._forms[form] = pattern
-        return pattern
+            found = (pattern, len(parts[0]))
+            self._forms[form] = found
+        return found
 
 
 def _parse(word: str) -> datetime | None:

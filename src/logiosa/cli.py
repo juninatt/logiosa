@@ -1,19 +1,22 @@
 """Command-line entry point.
 
 ``lo scan`` reads log files with the filter lists in filtering_rules.yaml
-and writes the shown log lines, optionally only those in a time period.
+and writes the shown log lines, optionally only those in a time period, in
+the terminal or in an HTML report.
 """
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from logiosa import __version__
+from logiosa.html_report import ReportHeader, write_html_report
 from logiosa.io import InputError
 from logiosa.period import PeriodError, time_period
-from logiosa.report import render
-from logiosa.rules import RulesError, load_filtering_rules
+from logiosa.report import render, render_brief
+from logiosa.rules import LOG_FORMAT_FILE, RulesError, load_filtering_rules
 from logiosa.scan import scan
 from logiosa.static_rules import write_static_rules
 
@@ -92,6 +95,17 @@ def scan_command(
             show_default=False,
         ),
     ] = None,
+    report: Annotated[
+        Path | None,
+        typer.Option(
+            "--html",
+            help="Write the report to this HTML file, replacing it if it "
+            "exists; the terminal then shows only incomplete input, warnings "
+            "and the summary.",
+            dir_okay=False,
+            show_default=False,
+        ),
+    ] = None,
 ) -> None:
     """Show the important log lines, sorted into groups.
 
@@ -100,10 +114,11 @@ def scan_command(
         rules: The filter lists to use.
         start: The clock time after ``--from``.
         end: The clock time after ``--to``.
+        report: The HTML file after ``--html``.
 
     Raises:
         typer.Exit: With code 2 when filtering_rules.yaml, the input or the
-            time period cannot be used.
+            time period cannot be used, or the HTML report cannot be written.
     """
     rules_path = (rules or Path(RULES_FILE)).resolve()
     try:
@@ -119,5 +134,23 @@ def scan_command(
         write_static_rules(rules_path.parent, loaded.rules.critical)
     except OSError as error:
         warnings.append(f"static_rules.yaml could not be written: {error.strerror}")
-    for line in render(result, warnings):
+    if report is None:
+        lines = render(result, warnings)
+    else:
+        report = report.resolve()
+        header = ReportHeader(
+            made=datetime.now(UTC),
+            rule_files=(rules_path, rules_path.parent / LOG_FORMAT_FILE),
+        )
+        try:
+            write_html_report(report, result, warnings, loaded.rules.critical, header)
+        except OSError as error:
+            typer.echo(
+                f"logiosa: the report could not be written to {report}: "
+                f"{error.strerror}",
+                err=True,
+            )
+            raise typer.Exit(2) from error
+        lines = render_brief(result, warnings, report)
+    for line in lines:
         typer.echo(line)

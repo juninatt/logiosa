@@ -273,3 +273,96 @@ def test_case_sensitive_false_still_needs_the_keyword() -> None:
         "2026-01-01T08:00:01 quillon: [INFO] TIMEOUTS ready", rules
     ).shown
     assert not _decide("2026-01-01T08:00:01 quillon: [INFO] ready", rules).shown
+
+
+# Where each match stands on the log line, for colouring the HTML report
+
+
+def _marked(text: str, match: Match) -> list[str]:
+    return [text[start:end] for start, end in match.spans]
+
+
+def test_keyword_positions_cover_every_occurrence() -> None:
+    rules = replace(RULES, show=_keywords("show", "timeout", case=False))
+    text = "2026-01-01T08:00:01 quillon: [INFO] Timeout, then TIMEOUT"
+
+    (match,) = _decide(text, rules).matches
+
+    assert _marked(text, match) == ["Timeout", "TIMEOUT"]
+
+
+def test_keyword_positions_of_every_keyword_list() -> None:
+    text = "2026-01-01T08:00:01 quillon: [INFO] TimeOut bramble timeout"
+    decision = _decide(text)
+
+    assert [_marked(text, match) for match in decision.matches] == [
+        ["TimeOut"],
+        ["timeout"],
+    ]
+    assert [_marked(text, match) for match in decision.ignored] == [["bramble"]]
+
+
+def test_keyword_position_before_the_effective_log_level() -> None:
+    text = "2026-01-01T08:00:01 timeout: [INFO] ready"
+
+    (match,) = _decide(text).matches
+
+    assert _marked(text, match) == ["timeout"]
+
+
+def test_log_level_positions() -> None:
+    selected = "2026-01-01T08:00:01 quillon: [WARN] ready"
+    invalid = "2026-01-01T08:00:01 quillon: [NOTICE] ready"
+
+    (level,) = _decide(selected).matches
+    (value,) = _decide(invalid).matches
+
+    assert _marked(selected, level) == ["[WARN]"]
+    assert _marked(invalid, value) == ["[NOTICE]"]
+
+
+def test_embedded_log_level_positions_are_grouped_by_value() -> None:
+    text = "2026-01-01T08:00:01 quillon: [INFO] error, Warn, error"
+
+    matches = _decide(text).matches
+
+    assert matches == (
+        Match("embedded_log_level", "error"),
+        Match("embedded_log_level", "Warn"),
+    )
+    assert [_marked(text, match) for match in matches] == [
+        ["error", "error"],
+        ["Warn"],
+    ]
+
+
+def test_timestamp_positions() -> None:
+    unreadable = "2026-13-01T08:00:01 quillon: [INFO] ready"
+    interrupted = "2026-01-01T08:00:01 quillon: [INFO] re2026-01-01T08:00:02 q"
+
+    (word,) = _decide(unreadable).matches
+    (second,) = _decide(interrupted).matches
+
+    assert _marked(unreadable, word) == ["2026-13-01T08:00:01"]
+    assert _marked(interrupted, second) == ["2026-01-01T08:00:02"]
+
+
+def test_matches_with_nothing_to_colour_have_no_positions() -> None:
+    log_filter = LogLineFilter(RULES)
+
+    missing = log_filter.decide("2026-01-01T08:00:01 quillon: ready")
+    damaged = log_filter.decide(
+        "2026-01-01T08:00:01 quillon: [INFO] ready",
+        broken_bytes=True,
+        line_ending=False,
+    )
+
+    assert [match.spans for match in missing.matches + damaged.matches] == [
+        (),
+        (),
+        (),
+    ]
+
+
+def test_positions_are_not_compared() -> None:
+    assert Match("show", "timeout", ((0, 7),)) == Match("show", "timeout")

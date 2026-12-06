@@ -84,6 +84,21 @@ To read only the log lines of a time period, give clock times in UTC with
 lo scan logs\*.log.gz --from 08:00 --to 09:30
 ```
 
+To read the result in a browser, write it as an HTML report:
+
+```
+lo scan logs\*.log.gz --html report.html
+```
+
+The report is one file that fetches nothing, so it opens without a
+connection and can be passed on as it is. Within each group the log lines
+stand under a heading for each list or rule that matched them, and what
+matched is coloured. The findings and the log lines selected by
+`show_log_levels` can be folded away; the critical findings and static
+findings cannot. The search marks the log lines it matches and hides
+nothing. With `--html` the terminal shows only incomplete input, the
+warnings, the summary and where the report was written.
+
 The output starts with any input that could not be read to the end, the
 warnings about `filtering_rules.yaml` and any skipped duplicate files. Then
 come the shown log lines in four groups: critical findings, static

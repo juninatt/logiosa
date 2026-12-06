@@ -22,13 +22,16 @@ without it a keyword matches whole words only.
 """
 
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from logiosa.levels import LogLevelFinder, LogLevels
 from logiosa.rules import FilteringRules, KeywordList
 from logiosa.timestamps import Timestamp, TimestampReader
 
 _WORD_CHARACTER = re.compile(r"\w")
+
+Span = tuple[int, int]
+"""Start and end positions of a piece of a log line."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,10 +48,14 @@ class Match:
             ``second timestamp``. None for ``missing_log_level`` when
             nothing stands there, and for ``invalid_timestamp`` when the log
             line has no such word.
+        spans: Where on the log line the value stands, for colouring the
+            HTML report. Empty when the match has nothing to colour, such
+            as ``missing_log_level`` or ``broken bytes``. Not compared.
     """
 
     source: str
     value: str | None
+    spans: tuple[Span, ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,47 +131,64 @@ class LogLineFilter:
         levels = self._finder.find(text)
         timestamp = self._timestamps.read(text)
         if levels.level_span is None:
-            parts: tuple[str, ...] = (text,)
+            parts: tuple[tuple[int, str], ...] = ((0, text),)
         else:
             start, end = levels.level_span
-            parts = (text[:start], text[end:])
+            parts = ((0, text[:start]), (end, text[end:]))
 
         must_show = self._must_show.matches(parts)
         show = self._show.matches(parts)
         ignore = self._ignore.matches(parts)
         selected = levels.effective_level in self._show_log_levels
 
-        matches = [Match("must_show", keyword) for keyword in must_show]
-        matches += [Match("show", keyword) for keyword in show]
+        matches = [Match("must_show", *found) for found in must_show]
+        matches += [Match("show", *found) for found in show]
         if selected:
-            matches.append(Match("show_log_levels", levels.effective_level))
+            matches.append(
+                Match(
+                    "show_log_levels", levels.effective_level, _spans(levels.level_span)
+                )
+            )
         critical = bool(must_show)
         if levels.has_missing_log_level:
             matches.append(Match("missing_log_level", None))
             critical = critical or self._critical.missing_log_level
         if levels.has_invalid_log_level:
-            matches.append(Match("invalid_log_level", levels.value))
+            matches.append(
+                Match("invalid_log_level", levels.value, _spans(levels.value_span))
+            )
             critical = critical or self._critical.invalid_log_level
         if levels.has_embedded_log_level:
+            embedded: dict[str, list[Span]] = {}
+            for value, span in zip(
+                levels.embedded_log_levels, levels.embedded_spans, strict=True
+            ):
+                embedded.setdefault(value, []).append(span)
             matches += [
-                Match("embedded_log_level", value)
-                for value in dict.fromkeys(levels.embedded_log_levels)
+                Match("embedded_log_level", value, tuple(spans))
+                for value, spans in embedded.items()
             ]
             critical = critical or self._critical.embedded_log_level
         if timestamp.is_invalid:
-            matches.append(Match("invalid_timestamp", timestamp.word))
+            matches.append(
+                Match("invalid_timestamp", timestamp.word, _spans(timestamp.span))
+            )
             critical = critical or self._critical.invalid_timestamp
         signs = [
-            sign
-            for sign, found in (
-                ("second timestamp", timestamp.second_timestamp),
-                ("broken bytes", broken_bytes),
-                ("no line ending", not line_ending),
+            Match("interrupted_log_line", sign, spans)
+            for sign, found, spans in (
+                (
+                    "second timestamp",
+                    timestamp.second_timestamp,
+                    _spans(timestamp.second_span),
+                ),
+                ("broken bytes", broken_bytes, ()),
+                ("no line ending", not line_ending, ()),
             )
             if found
         ]
         if signs:
-            matches += [Match("interrupted_log_line", sign) for sign in signs]
+            matches += signs
             critical = critical or self._critical.interrupted_log_line
 
         static = (
@@ -178,10 +202,10 @@ class LogLineFilter:
             shown=shown,
             critical=critical,
             matches=tuple(matches),
-            ignored=tuple(Match("ignore", keyword) for keyword in ignore),
+            ignored=tuple(Match("ignore", *found) for found in ignore),
             levels=levels,
             timestamp=timestamp,
-            log_request=bool(self._log_request.matches((text,))),
+            log_request=bool(self._log_request.matches(((0, text),))),
         )
 
     def lacking_end(self, decision: Decision, missing: str) -> Decision:
@@ -229,22 +253,40 @@ class _KeywordMatcher:
             else None
         )
 
-    def matches(self, parts: tuple[str, ...]) -> tuple[str, ...]:
-        """Return every keyword that matches one of the parts of a log line."""
-        if self._case_sensitive:
-            return tuple(
-                keyword
-                for keyword, pattern in self._patterns
-                if any(keyword in part and pattern.search(part) for part in parts)
+    def matches(
+        self, parts: tuple[tuple[int, str], ...]
+    ) -> tuple[tuple[str, tuple[Span, ...]], ...]:
+        """Return every keyword that matches the parts of a log line, and where.
+
+        Args:
+            parts: The parts of the log line to search, each with the
+                position on the log line where it starts.
+
+        Returns:
+            Each matching keyword with every position where it stands on
+            the log line.
+        """
+        case_sensitive = self._case_sensitive
+        if not case_sensitive:
+            found = self._any
+            if found is None or not any(found.search(part) for _, part in parts):
+                return ()
+        result = []
+        for keyword, pattern in self._patterns:
+            spans = tuple(
+                (offset + match.start(), offset + match.end())
+                for offset, part in parts
+                if not case_sensitive or keyword in part
+                for match in pattern.finditer(part)
             )
-        found = self._any
-        if found is None or not any(found.search(part) for part in parts):
-            return ()
-        return tuple(
-            keyword
-            for keyword, pattern in self._patterns
-            if any(pattern.search(part) for part in parts)
-        )
+            if spans:
+                result.append((keyword, spans))
+        return tuple(result)
+
+
+def _spans(span: Span | None) -> tuple[Span, ...]:
+    """Turn one optional position into a tuple of positions."""
+    return () if span is None else (span,)
 
 
 def _pattern(keyword: str, part_of_words: bool) -> str:

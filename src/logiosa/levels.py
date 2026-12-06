@@ -56,12 +56,17 @@ class LogLevels:
             brackets included, as start and end positions, or None.
         embedded_log_levels: Every log level found elsewhere on the log line,
             as written there, such as ``error`` or ``wARN``.
+        value_span: Where ``value`` stands on the log line, or None.
+        embedded_spans: Where each of ``embedded_log_levels`` stands on the
+            log line, in the same order.
     """
 
     effective_level: str | None
     value: str | None
     level_span: tuple[int, int] | None
     embedded_log_levels: tuple[str, ...]
+    value_span: tuple[int, int] | None = None
+    embedded_spans: tuple[tuple[int, int], ...] = ()
 
     @property
     def has_no_log_level(self) -> bool:
@@ -132,12 +137,15 @@ class LogLevelFinder:
         """
         value, span, closed = self._value_and_span(text)
         if span is None:
-            return LogLevels(None, None, None, self._embedded(text))
+            values, spans = self._embedded(text, 0, len(text))
+            return LogLevels(None, None, None, values, embedded_spans=spans)
         start, end = span
-        embedded = self._embedded(text[:start]) + self._embedded(text[end:])
+        before, before_spans = self._embedded(text, 0, start)
+        after, after_spans = self._embedded(text, end, len(text))
+        values, spans = before + after, before_spans + after_spans
         if not closed or value not in self._accepted:
-            return LogLevels(None, value, None, embedded)
-        return LogLevels(value, value, span, embedded)
+            return LogLevels(None, value, None, values, span, spans)
+        return LogLevels(value, value, span, values, span, spans)
 
     def _value_and_span(
         self, text: str
@@ -182,5 +190,12 @@ class LogLevelFinder:
             or (core.isalpha() and core.isupper())
         )
 
-    def _embedded(self, text: str) -> tuple[str, ...]:
-        return tuple(match.group() for match in self._second.finditer(text))
+    def _embedded(
+        self, text: str, start: int, end: int
+    ) -> tuple[tuple[str, ...], tuple[tuple[int, int], ...]]:
+        """Find the embedded log levels between two positions, and where."""
+        found = list(self._second.finditer(text[start:end]))
+        return (
+            tuple(match.group() for match in found),
+            tuple((start + match.start(), start + match.end()) for match in found),
+        )

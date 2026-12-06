@@ -1,7 +1,8 @@
 """Running the filter over the input and sorting the shown log lines.
 
 Every log line is read once and decided at once; only the shown log lines
-are kept, each in the first group it belongs to.
+are kept, each in the first group it belongs to, and all of them in the
+order read, for the HTML report.
 Incomplete input is kept apart, because it is written before everything
 else. A log line outside the time period is not kept, only counted, so the
 report can say how many critical findings and static findings lay outside
@@ -31,7 +32,7 @@ from logiosa.io import (
 from logiosa.period import TimePeriod
 from logiosa.rules import FilteringRules
 
-_STATIC_RULE_SOURCES = frozenset(
+STATIC_RULE_SOURCES = frozenset(
     {
         "missing_log_level",
         "invalid_log_level",
@@ -90,8 +91,9 @@ class ScanResult:
         incomplete: Every file that could not be read to the end.
         skipped: Every file skipped because another file has the same bytes.
         groups: The shown log lines of each group, in the order read.
+        shown: Every shown log line once, in the order read.
         log_lines_read: How many log lines were read.
-        files_read: How many files were read.
+        files: The files read, in the order read.
         outside: How many log lines lay outside the time period, or None
             when no time period was given.
     """
@@ -101,8 +103,9 @@ class ScanResult:
     groups: dict[Group, list[ShownLogLine]] = field(
         default_factory=lambda: {group: [] for group in Group}
     )
+    shown: list[ShownLogLine] = field(default_factory=list)
     log_lines_read: int = 0
-    files_read: int = 0
+    files: list[Path] = field(default_factory=list)
     outside: OutsidePeriod | None = None
 
 
@@ -124,7 +127,7 @@ def scan(
         InputError: If a path does not exist or a pattern matches no file.
     """
     paths, skipped = skip_duplicates(resolve_inputs(specs))
-    result = ScanResult(skipped=skipped, files_read=len(paths))
+    result = ScanResult(skipped=skipped, files=paths)
     if period is not None:
         result.outside = OutsidePeriod(period)
     log_line_filter = LogLineFilter(rules)
@@ -162,6 +165,7 @@ def _keep(result: ScanResult, item: ShownLogLine) -> None:
         _count_outside(outside, decision)
     elif decision.shown:
         result.groups[group_of(decision)].append(item)
+        result.shown.append(item)
 
 
 def group_of(decision: Decision) -> Group:
@@ -177,7 +181,7 @@ def group_of(decision: Decision) -> Group:
     sources = {match.source for match in decision.matches}
     if decision.critical:
         return Group.CRITICAL_FINDINGS
-    if sources & _STATIC_RULE_SOURCES:
+    if sources & STATIC_RULE_SOURCES:
         return Group.STATIC_FINDINGS
     if "show" in sources and not decision.ignored:
         return Group.FINDINGS
