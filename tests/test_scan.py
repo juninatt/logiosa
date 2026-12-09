@@ -229,7 +229,7 @@ def test_static_rules_yaml_that_cannot_be_written_gives_a_warning(
     def refuse(*_: object) -> Path:
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr("logiosa.cli.write_static_rules", refuse)
+    monkeypatch.setattr("logiosa.static_rules.write_static_rules", refuse)
 
     lines = _scan("a.log")
 

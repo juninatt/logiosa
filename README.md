@@ -108,6 +108,17 @@ with `ignore`. Every run also writes `static_rules.yaml` next to
 `filtering_rules.yaml`. With a time period, the summary also counts the
 critical findings, static findings and other log lines outside it.
 
+To use the browser instead, start:
+
+```
+lo ui
+```
+
+It reads the same rule files as `lo scan`, also with `--rules`, and opens a
+page in your browser that shows them. The page is served only to your own
+computer, behind a random key in its address. Change the rules in a text
+editor and reload the page to see them. Press Ctrl+C to stop.
+
 ## Development
 
 ```

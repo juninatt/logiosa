@@ -56,6 +56,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A value in `show_log_levels` that is not in `accepted_log_levels`, such as
   `WARNING` when the accepted value is `WARN`, gives a warning, because it
   selects no log line.
+- `lo ui` opens a page in the browser, served only to this computer: on
+  127.0.0.1, on a free port, behind a random key in the address. The page
+  shows the rule files and their lists and warnings, read again on every
+  page load. Ctrl+C stops it.
 - `lo scan --from` and `--to` read only the log lines of a time period, given
   as clock times in UTC. The summary counts the critical findings, static
   findings and other log lines outside it.

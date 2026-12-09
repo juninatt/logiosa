@@ -265,3 +265,31 @@ heading. A search or a folded group must never hide a critical finding.
   in the terminal, and says so.
 - The report holds every shown log line of the run in memory while it is
   written.
+
+## D-022 lo ui is a local web server behind a random key (2026-12-09)
+
+**Decision:** `lo ui` starts a web server in the tool itself that answers
+only on 127.0.0.1, on a free port it picks itself, and opens its page in
+the default browser. Every address starts with a random key of 32 bytes,
+and the server answers only requests that carry the key and name
+`127.0.0.1:<port>` in their `Host` header; everything else gets 404. The
+server analyses with the same code as `lo scan` and reads
+`filtering_rules.yaml` and `log_format.yaml` again for every analysis and
+page load. The page shows the rules but does not change them in version 1.
+Ctrl+C stops the server.
+
+**Why:** The logs are confidential and must never leave the computer. One
+implementation of the rules means that critical findings and static
+findings are always shown in the browser too. The key keeps other web
+pages and other programs on the computer from using the server, and the
+`Host` check keeps a web page that points its own name at 127.0.0.1 out.
+A free port never collides with another program. Reading the rule files
+again lets a change saved in a text editor apply without losing the log
+files dropped onto the page.
+
+**Consequences:**
+
+- The address changes on every start, so it cannot be bookmarked.
+- A mistake in a rule file is shown on the page and stops no server.
+- The server is built on Python's own `http.server`; no web framework is
+  needed.
