@@ -108,6 +108,24 @@ with `ignore`. Every run also writes `static_rules.yaml` next to
 `filtering_rules.yaml`. With a time period, the summary also counts the
 critical findings, static findings and other log lines outside it.
 
+To use the browser instead, start:
+
+```
+lo ui
+```
+
+It reads the same rule files as `lo scan`, also with `--rules`, and opens a
+page in your browser. Drop log files or folders onto the page, or choose
+them in a file dialog: they are analysed at once and the report is shown
+on the page, the same report as `lo scan --html` writes. Every change of
+the files starts a new analysis. Warnings and incomplete input stand at
+the top of the page. The fields From and To set a time period, as `--from`
+and `--to` do, and Save report downloads the report shown as a file. The
+page is served only to your own computer, behind
+a random key in its address, and the copies of the dropped files are
+removed when you stop it with Ctrl+C. Change the rules in a text editor;
+they are read again at every analysis.
+
 ## Development
 
 ```

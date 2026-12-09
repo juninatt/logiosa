@@ -80,3 +80,20 @@ def write_static_rules(folder: Path, critical: CriticalFlags) -> Path:
     path = folder / FILE_NAME
     path.write_text(_HEADER + body, encoding="utf-8")
     return path
+
+
+def write_static_rules_or_warn(folder: Path, critical: CriticalFlags) -> list[str]:
+    """Write static_rules.yaml, and return a warning if it cannot be written.
+
+    Args:
+        folder: The folder that holds filtering_rules.yaml.
+        critical: The ``critical`` flag of each static rule.
+
+    Returns:
+        A warning for the report, or nothing when the file was written.
+    """
+    try:
+        write_static_rules(folder, critical)
+    except OSError as error:
+        return [f"{FILE_NAME} could not be written: {error.strerror}"]
+    return []

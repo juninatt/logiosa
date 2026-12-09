@@ -53,6 +53,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ignore` keyword is struck through, and a search marks log lines without
   hiding any. The terminal then shows only incomplete input, warnings, the
   summary and where the report was written.
+- A value in `show_log_levels` that is not in `accepted_log_levels`, such as
+  `WARNING` when the accepted value is `WARN`, gives a warning, because it
+  selects no log line.
+- `lo ui` opens a page in the browser, served only to this computer: on
+  127.0.0.1, on a free port, behind a random key in the address. Log files
+  and folders dropped onto the page, or chosen in a file dialog, are
+  analysed at once with the same code as `lo scan`, and the report is
+  shown on the page. Warnings and incomplete input stand at the top. The
+  rule files are read again at every analysis. The fields From and To set a
+  time period, and Save report downloads the report shown, named after the
+  time of the analysis. Ctrl+C stops it and removes the copies of the
+  dropped files.
 - `lo scan --from` and `--to` read only the log lines of a time period, given
   as clock times in UTC. The summary counts the critical findings, static
   findings and other log lines outside it.

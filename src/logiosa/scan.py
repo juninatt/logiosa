@@ -14,7 +14,7 @@ finding belongs to the file, not to a time of day, so it is shown whatever
 the time period.
 """
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -31,6 +31,9 @@ from logiosa.io import (
 )
 from logiosa.period import TimePeriod
 from logiosa.rules import FilteringRules
+
+PROGRESS_STEP = 10_000
+"""How many log lines are read between two progress reports."""
 
 STATIC_RULE_SOURCES = frozenset(
     {
@@ -126,19 +129,57 @@ def scan(
     Raises:
         InputError: If a path does not exist or a pattern matches no file.
     """
-    paths, skipped = skip_duplicates(resolve_inputs(specs))
-    result = ScanResult(skipped=skipped, files=paths)
+    return scan_files(resolve_inputs(specs), rules, period)
+
+
+def scan_files(
+    files: Sequence[Path],
+    rules: FilteringRules,
+    period: TimePeriod | None = None,
+    *,
+    names: Mapping[Path, str] | None = None,
+    progress: Callable[[int], None] | None = None,
+) -> ScanResult:
+    """Read a list of files and decide every log line.
+
+    Args:
+        files: The files to read, in order.
+        rules: The filter lists and settings from filtering_rules.yaml.
+        period: The time period, or None to read every log line.
+        names: The name shown for each file, when it is a copy whose own
+            path means nothing to the user; the path when left out.
+        progress: Called with the number of log lines read so far, every
+            ``PROGRESS_STEP`` log lines and once at the end.
+
+    Returns:
+        The incomplete input, the skipped files and the shown log lines in
+        their groups.
+    """
+    shown = dict(names or {})
+
+    def name(path: Path) -> str:
+        return shown.get(path, str(path))
+
+    paths, skipped = skip_duplicates(files)
+    result = ScanResult(
+        skipped=[
+            SkippedDuplicate(Path(name(s.path)), Path(name(s.same_as))) for s in skipped
+        ],
+        files=[Path(name(path)) for path in paths],
+    )
     if period is not None:
         result.outside = OutsidePeriod(period)
     log_line_filter = LogLineFilter(rules)
     for path in paths:
         end = EndOfFile()
         held: ShownLogLine | None = None
-        for item in _read(path):
+        for item in _read(path, name(path)):
             if isinstance(item, IncompleteInput):
                 result.incomplete.append(item)
                 continue
             result.log_lines_read += 1
+            if progress is not None and result.log_lines_read % PROGRESS_STEP == 0:
+                progress(result.log_lines_read)
             decision = log_line_filter.decide(
                 item.text,
                 broken_bytes=item.broken_bytes,
@@ -153,6 +194,8 @@ def scan(
                 decision = log_line_filter.lacking_end(held.decision, MISSING)
                 held = ShownLogLine(held.line, decision)
             _keep(result, held)
+    if progress is not None:
+        progress(result.log_lines_read)
     return result
 
 
@@ -205,17 +248,17 @@ def _count_outside(outside: OutsidePeriod, decision: Decision) -> None:
         outside.other_log_lines += 1
 
 
-def _read(path: Path) -> Iterable[LogLine | IncompleteInput]:
+def _read(path: Path, name: str) -> Iterable[LogLine | IncompleteInput]:
     """Read one file; a file that cannot be read is incomplete input."""
     last = 0
     try:
-        for item in read_log_lines(path):
+        for item in read_log_lines(path, name):
             if isinstance(item, LogLine):
                 last = item.line_no
             yield item
     except OSError as error:
         yield IncompleteInput(
-            str(path),
+            name,
             last,
             f"the file could not be read: {error.strerror}; log lines after "
             f"line {last} could not be read",

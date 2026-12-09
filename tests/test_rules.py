@@ -124,6 +124,24 @@ def test_missing_case_sensitive_means_case_sensitive_with_a_warning(
     )
 
 
+def test_show_log_levels_value_that_is_not_accepted_gives_a_warning(
+    tmp_path: Path,
+) -> None:
+    text = VALID.replace(
+        "show_log_levels: [WARN, ERROR]",
+        "show_log_levels: [WARNING, ERROR, error, WARNING]",
+    )
+
+    loaded = load_filtering_rules(_write(tmp_path, text))
+
+    assert loaded.rules.show_log_levels == ("WARNING", "ERROR", "error", "WARNING")
+    assert loaded.warnings == (
+        "show_log_levels: WARNING is not in accepted_log_levels; "
+        "it selects no log line",
+        "show_log_levels: error is not in accepted_log_levels; it selects no log line",
+    )
+
+
 def test_misspelled_list_name_stops_with_the_allowed_names(tmp_path: Path) -> None:
     message = _load_error(tmp_path, VALID.replace("ignore:", "ignroe:"))
 
