@@ -115,9 +115,14 @@ lo ui
 ```
 
 It reads the same rule files as `lo scan`, also with `--rules`, and opens a
-page in your browser that shows them. The page is served only to your own
-computer, behind a random key in its address. Change the rules in a text
-editor and reload the page to see them. Press Ctrl+C to stop.
+page in your browser. Drop log files or folders onto the page, or choose
+them in a file dialog: they are analysed at once and the report is shown
+on the page, the same report as `lo scan --html` writes. Every change of
+the files starts a new analysis. Warnings and incomplete input stand at
+the top of the page. The page is served only to your own computer, behind
+a random key in its address, and the copies of the dropped files are
+removed when you stop it with Ctrl+C. Change the rules in a text editor;
+they are read again at every analysis.
 
 ## Development
 

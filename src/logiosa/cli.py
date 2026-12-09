@@ -187,5 +187,11 @@ def ui_command(rules: _RulesOption = None) -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        server.close()
-    typer.echo("Logiosa stopped.")
+        removed = server.close()
+    if removed:
+        typer.echo("Logiosa stopped; the copies of the log files are removed.")
+    else:
+        typer.echo(
+            f"Logiosa stopped, but the copies of the log files in "
+            f"{server.workspace.folder} could not all be removed."
+        )

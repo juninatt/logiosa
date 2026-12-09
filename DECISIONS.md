@@ -293,3 +293,9 @@ files dropped onto the page.
 - A mistake in a rule file is shown on the page and stops no server.
 - The server is built on Python's own `http.server`; no web framework is
   needed.
+- Dropped log files are copied into a temporary folder that is removed when
+  the server stops; the report names them as they were dropped, never by
+  the copy's path.
+- The report is shown in a frame without access to the page, filled with
+  the report's own HTML, so it works the same as the file `lo scan --html`
+  writes.

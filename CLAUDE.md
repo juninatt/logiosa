@@ -96,9 +96,11 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   (`src/logiosa/html_report.py`, D-021).
 - **`lo ui`:** a local web server on 127.0.0.1, on a free port, that
   answers only requests with its random key and its own `Host`; it reads
-  `filtering_rules.yaml` and `log_format.yaml` again on every page load and
-  shows the rules, which are not edited on the page
-  (`src/logiosa/ui.py`, D-022).
+  `filtering_rules.yaml` and `log_format.yaml` again on every analysis and
+  page load and shows the rules, which are not edited on the page. Dropped
+  log files are kept in a temporary folder removed at stop and analysed
+  together at every change (`src/logiosa/ui.py`, `ui_workspace.py`,
+  `ui_page.py`, D-022).
 - **Time period:** `lo scan --from 08:00 --to 09:30` reads only the log
   lines whose time of day in UTC lies inside it; both ends are included,
   and `--to` covers the whole of the last unit written

@@ -1,7 +1,10 @@
 import http.client
+import io
+import json
 import threading
 from collections.abc import Iterator
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 from typer.testing import CliRunner
@@ -65,15 +68,53 @@ def server(rules: Path) -> Iterator[UiServer]:
 def _get(
     ui: UiServer, path: str, host: str | None = None
 ) -> tuple[int, dict[str, str], str]:
+    return _call(ui, "GET", path, host=host)
+
+
+def _call(
+    ui: UiServer,
+    method: str,
+    path: str,
+    body: bytes | None = None,
+    host: str | None = None,
+) -> tuple[int, dict[str, str], str]:
     connection = http.client.HTTPConnection("127.0.0.1", ui.port, timeout=10)
     try:
         headers = {} if host is None else {"Host": host}
-        connection.request("GET", path, headers=headers)
+        connection.request(method, path, body=body, headers=headers)
         response = connection.getresponse()
-        body = response.read().decode("utf-8")
-        return response.status, dict(response.getheaders()), body
+        text = response.read().decode("utf-8")
+        return response.status, dict(response.getheaders()), text
     finally:
         connection.close()
+
+
+def upload(ui: UiServer, name: str, content: bytes) -> tuple[int, dict[str, object]]:
+    """Send one file to the server as the page does."""
+    status, _, text = _call(
+        ui, "POST", f"/{ui.key}/files?name={quote(name)}", body=content
+    )
+    return status, json.loads(text)
+
+
+def analyse(ui: UiServer) -> dict[str, object]:
+    """Ask for an analysis, as the page does, and wait until it is done."""
+    _call(ui, "POST", f"/{ui.key}/analyse")
+    assert ui.workspace.wait()
+    state: dict[str, object] = json.loads(_get(ui, f"/{ui.key}/state")[2])
+    return state
+
+
+def _names(state: dict[str, object]) -> list[str]:
+    files = state["files"]
+    assert isinstance(files, list)
+    return [str(f["name"]) for f in files]
+
+
+def report(ui: UiServer) -> str:
+    status, _, text = _get(ui, f"/{ui.key}/report")
+    assert status == 200, text
+    return text
 
 
 # Only this computer, and only with the key
@@ -173,7 +214,7 @@ def test_mistake_in_a_rule_file_is_shown_and_the_server_keeps_running(
     assert status == 200
     assert "<h2>The rules cannot be used</h2>" in body
     assert "ignroe: unknown name" in body
-    assert "The rules cannot be used" not in fixed
+    assert "<h2>The rules cannot be used</h2>" not in fixed
 
 
 def test_page_load_writes_static_rules_yaml(server: UiServer, rules: Path) -> None:
@@ -200,7 +241,7 @@ def test_lo_ui_opens_the_page_and_stops_with_ctrl_c(
     assert lines == [
         f"Logiosa is running at {opened[0]}",
         "Press Ctrl+C to stop.",
-        "Logiosa stopped.",
+        "Logiosa stopped; the copies of the log files are removed.",
     ]
     assert opened[0].startswith("http://127.0.0.1:")
     assert (rules.parent / "static_rules.yaml").is_file()
@@ -236,3 +277,127 @@ def test_lo_ui_takes_another_rules_file(
 
 def _press_ctrl_c(_: UiServer) -> None:
     raise KeyboardInterrupt
+
+
+# Dropped log files and their analysis
+
+LOG = (
+    "2026-01-01T08:00:01 quillon: [INFO] ready\n"
+    "2026-01-01T08:00:02 quillon: [INFO] sensor overheated\n"
+    "2026-01-01T08:00:03 quillon: [INFO] logs fetched\n"
+)
+
+
+def test_dropped_file_is_analysed_and_the_report_is_served(server: UiServer) -> None:
+    status, state = upload(server, "a.log", LOG.encode())
+    assert status == 200
+    assert state["files"] == [{"id": 1, "name": "a.log", "size": len(LOG)}]
+
+    state = analyse(server)
+    page = report(server)
+
+    assert state["running"] is False
+    assert state["report"] == 1
+    assert state["lines_read"] == 3
+    assert state["summary"] == [
+        "Read 3 log lines from 1 file: 1 critical finding, 0 static findings, "
+        "0 findings, 0 selected by show_log_levels."
+    ]
+    assert "sensor <mark" in page
+    assert 'a.log:2"' in page
+    assert str(server.workspace.folder) not in page
+
+
+def test_report_is_served_only_after_an_analysis_and_with_the_key(
+    server: UiServer,
+) -> None:
+    assert _get(server, f"/{server.key}/report")[0] == 404
+    upload(server, "a.log", LOG.encode())
+    analyse(server)
+
+    status, headers, _ = _get(server, f"/{server.key}/report")
+    assert status == 200
+    assert "frame-ancestors 'self'" in headers["Content-Security-Policy"]
+    assert _get(server, "/report")[0] == 404
+
+
+def test_file_names_keep_their_folders_but_never_leave_the_temporary_folder(
+    server: UiServer,
+) -> None:
+    upload(server, "logs/day/a.log", b"x")
+    upload(server, "../../outside.log", b"x")
+    upload(server, "logs\\b.log", b"x")
+
+    assert _names(server.workspace.state()) == [
+        "logs/day/a.log",
+        "outside.log",
+        "logs/b.log",
+    ]
+    folder = server.workspace.folder
+    for path in folder.rglob("*.log"):
+        assert path.resolve().is_relative_to(folder.resolve())
+
+
+@pytest.mark.parametrize("name", ["", "/", "..", "C:/a.log", "a\x00.log"])
+def test_file_name_that_cannot_be_kept_is_refused(server: UiServer, name: str) -> None:
+    status, answer = upload(server, name, b"x")
+
+    assert status == 400
+    assert "message" in answer
+    assert server.workspace.state()["files"] == []
+
+
+def test_upload_without_the_key_keeps_nothing(server: UiServer) -> None:
+    status, _, _ = _call(server, "POST", "/files?name=a.log", body=b"x")
+
+    assert status == 404
+    assert server.workspace.state()["files"] == []
+    assert list(server.workspace.folder.iterdir()) == []
+
+
+def test_removed_file_and_its_copy_are_gone(server: UiServer) -> None:
+    upload(server, "a.log", LOG.encode())
+    upload(server, "b.log", LOG.replace("ready", "idle").encode())
+
+    status, _, _ = _call(server, "DELETE", f"/{server.key}/files/1")
+    state = analyse(server)
+
+    assert status == 200
+    assert _names(state) == ["b.log"]
+    assert not (server.workspace.folder / "1").exists()
+    assert _call(server, "DELETE", f"/{server.key}/files/1")[0] == 404
+
+
+def test_rule_files_are_read_again_for_every_analysis(
+    server: UiServer, rules: Path
+) -> None:
+    upload(server, "a.log", LOG.encode())
+    analyse(server)
+    rules.write_text(RULES.replace("overheated", "ready"), encoding="utf-8")
+
+    page = report(server)
+    analyse(server)
+    again = report(server)
+
+    assert "<h3>must_show: overheated (1)</h3>" in page
+    assert "<h3>must_show: ready (1)</h3>" in again
+
+
+def test_mistake_in_a_rule_file_stops_the_analysis_and_is_stated(
+    server: UiServer, rules: Path
+) -> None:
+    upload(server, "a.log", LOG.encode())
+    rules.write_text(RULES.replace("ignore:", "ignroe:"), encoding="utf-8")
+
+    state = analyse(server)
+
+    assert "ignroe: unknown name" in str(state["error"])
+    assert state["report"] == 0
+
+
+def test_stopping_removes_the_copies(rules: Path) -> None:
+    ui = UiServer(rules)
+    ui.workspace.add("a.log", io.BytesIO(b"x"), 1)
+
+    assert ui.close() is True
+    assert not ui.workspace.folder.exists()

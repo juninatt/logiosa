@@ -4,6 +4,7 @@ Every mechanism that selects or hides log lines gets a case here.
 """
 
 import gzip
+import io
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from logiosa.rules import (
     load_filtering_rules,
 )
 from logiosa.scan import ScanResult
+from logiosa.ui import UiServer
 
 _NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -379,6 +381,32 @@ def test_html_report_holds_every_critical_and_static_finding_unfolded(
         assert f'c.log:{number}"' in unfolded
     assert 'a.log:7"' not in page
     assert 'a.log:8"' not in page
+
+
+def test_lo_ui_report_holds_every_critical_and_static_finding_unfolded(
+    tmp_path: Path,
+) -> None:
+    _write_input_that_ignore_hides(tmp_path)
+    ui = UiServer(tmp_path / "filtering_rules.yaml")
+    try:
+        for name in ("a.log", "b.log.gz", "c.log"):
+            content = (tmp_path / name).read_bytes()
+            ui.workspace.add(name, io.BytesIO(content), len(content))
+        ui.workspace.analyse()
+        assert ui.workspace.wait()
+        state = ui.workspace.state()
+        page = ui.workspace.report()
+    finally:
+        ui.close()
+
+    assert page is not None
+    assert len(state["incomplete"]) == 1  # type: ignore[arg-type]
+    unfolded = page[: page.index("<details")]
+    assert "<h2>Incomplete input (1)</h2>" in unfolded
+    for number in range(1, 7):
+        assert f'a.log:{number}"' in unfolded
+    for number in (1, 2, 4):
+        assert f'c.log:{number}"' in unfolded
 
 
 def test_html_report_style_never_hides_a_log_line() -> None:

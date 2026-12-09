@@ -8,6 +8,8 @@ from typer.testing import CliRunner
 
 from logiosa.cli import app
 from logiosa.io import LogLine
+from logiosa.rules import load_filtering_rules
+from logiosa.scan import scan_files
 
 runner = CliRunner()
 
@@ -239,8 +241,8 @@ def test_static_rules_yaml_that_cannot_be_written_gives_a_warning(
 def test_file_that_fails_while_read_is_incomplete_input(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def fail_after_one(path: Path) -> Iterator[LogLine]:
-        yield LogLine("2026-01-01T08:00:01 quillon: [WARN] ready", str(path), 1)
+    def fail_after_one(path: Path, source: str) -> Iterator[LogLine]:
+        yield LogLine("2026-01-01T08:00:01 quillon: [WARN] ready", source, 1)
         raise OSError(5, "Input/output error")
 
     monkeypatch.setattr("logiosa.scan.read_log_lines", fail_after_one)
@@ -327,3 +329,18 @@ def test_log_file_that_lacks_its_end_is_shown_whatever_the_time_period(
     assert lines[-1].endswith(
         ": 2 critical findings, 1 static finding, 3 other log lines."
     )
+
+
+def test_progress_is_reported_and_copies_are_shown_by_their_names(
+    folder: Path,
+) -> None:
+    copy = folder / "copy-17"
+    copy.write_bytes((folder / "a.log").read_bytes() * 1500)
+    rules = load_filtering_rules(folder / "filtering_rules.yaml").rules
+    seen: list[int] = []
+
+    result = scan_files([copy], rules, names={copy: "a.log"}, progress=seen.append)
+
+    assert seen == [10_000, 12_000]
+    assert result.files == [Path("a.log")]
+    assert {item.line.source for item in result.shown} == {"a.log"}
