@@ -53,6 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ignore` keyword is struck through, and a search marks log lines without
   hiding any. The terminal then shows only incomplete input, warnings, the
   summary and where the report was written.
+- A value in `show_log_levels` that is not in `accepted_log_levels`, such as
+  `WARNING` when the accepted value is `WARN`, gives a warning, because it
+  selects no log line.
 - `lo scan --from` and `--to` read only the log lines of a time period, given
   as clock times in UTC. The summary counts the critical findings, static
   findings and other log lines outside it.

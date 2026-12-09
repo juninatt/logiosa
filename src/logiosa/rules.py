@@ -20,7 +20,9 @@ quietly, because a missing ``must_show`` list would hide critical findings.
 A missing ``case_sensitive`` setting is not a mistake: the list is
 case-sensitive and a warning says so. A missing ``match_part_of_words``
 setting is off, without a warning. A missing ``critical`` flag is not a
-mistake either: the static rule is critical and a warning says so.
+mistake either: the static rule is critical and a warning says so. A value
+in ``show_log_levels`` that is not in ``accepted_log_levels``, compared with
+the same letter case, selects no log line, and a warning says so.
 """
 
 from dataclasses import dataclass
@@ -263,6 +265,12 @@ def load_filtering_rules(path: Path) -> LoadedRules:
         warnings.append(
             f"{_LOG_REQUEST}: case_sensitive is missing; the list is case-sensitive"
         )
+    warnings += [
+        f"show_log_levels: {value} is not in accepted_log_levels; "
+        "it selects no log line"
+        for value in dict.fromkeys(parsed.show_log_levels)
+        if value not in parsed.accepted_log_levels
+    ]
     static_rules = parsed.static_rules or _StaticRulesFile()
     flags: dict[str, bool] = {}
     for name in _STATIC_RULES:
