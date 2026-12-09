@@ -409,6 +409,34 @@ def test_lo_ui_report_holds_every_critical_and_static_finding_unfolded(
         assert f'c.log:{number}"' in unfolded
 
 
+def test_lo_ui_time_period_never_hides_a_log_line_without_a_readable_timestamp(
+    tmp_path: Path,
+) -> None:
+    _write_input_that_ignore_hides(tmp_path)
+    ui = UiServer(tmp_path / "filtering_rules.yaml")
+    try:
+        content = (tmp_path / "a.log").read_bytes()
+        ui.workspace.add("a.log", io.BytesIO(content), len(content))
+        assert ui.workspace.set_period("23:59:59.999999", "")
+        ui.workspace.analyse()
+        assert ui.workspace.wait()
+        summary = ui.workspace.state()["summary"]
+        page = ui.workspace.report()
+    finally:
+        ui.close()
+
+    assert page is not None
+    unfolded = page[: page.index("<details")]
+    assert 'a.log:5"' in unfolded
+    assert 'a.log:6"' in unfolded
+    assert summary == [
+        "Read 8 log lines from 1 file: 0 critical findings, 2 static findings, "
+        "0 findings, 0 selected by show_log_levels.",
+        "Outside the time period --from 23:59:59.999999: 1 critical finding, "
+        "3 static findings, 2 other log lines.",
+    ]
+
+
 def test_html_report_style_never_hides_a_log_line() -> None:
     page = render_html(ScanResult(), ["a warning"], _QUIET, ReportHeader(_NOW, ()))
     style = page[page.index("<style>") : page.index("</style>")]

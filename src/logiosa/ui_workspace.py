@@ -3,7 +3,8 @@
 The browser sends each file's content; it is kept in a temporary folder
 that is removed when the server stops, so the copies never outlive it. Every
 analysis reads filtering_rules.yaml and log_format.yaml again and runs the
-same code as ``lo scan`` over every file, in a thread of its own. The
+same code as ``lo scan`` over every file, in the time period set on the
+page, in a thread of its own. The
 previous report stays until the new one is ready. When the files change
 while an analysis runs, one more analysis follows it.
 """
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import Protocol
 
 from logiosa.html_report import ReportHeader, render_html
+from logiosa.period import PeriodError, TimePeriod, time_period
 from logiosa.report import summary
 from logiosa.rules import (
     LOG_FORMAT_FILE,
@@ -73,6 +75,7 @@ class _Outcome:
     incomplete: list[str] = field(default_factory=list)
     summary: list[str] = field(default_factory=list)
     error: str | None = None
+    made: datetime | None = None
 
 
 class Workspace:
@@ -99,6 +102,9 @@ class Workspace:
         self._running = False
         self._lines_read = 0
         self._outcome = _Outcome()
+        self._period: TimePeriod | None = None
+        self._period_fields: tuple[str, str] = ("", "")
+        self._period_error: str | None = None
 
     def check_rules(self) -> tuple[LoadedRules | None, list[str], str | None]:
         """Read the rule files again, and keep their warnings for the page.
@@ -169,6 +175,32 @@ class Workspace:
             shutil.rmtree(self.folder / str(dropped.id), ignore_errors=True)
         return bool(found)
 
+    def set_period(self, start: str, end: str) -> bool:
+        """Set the time period from the fields From and To on the page.
+
+        Args:
+            start: What stands in From; empty for the start of the day.
+            end: What stands in To; empty for the end of the day.
+
+        Returns:
+            True when the time period can be used. Otherwise the message,
+            the same as ``lo scan`` gives, is kept for the page, and the
+            previous time period stays.
+        """
+        start, end = start.strip(), end.strip()
+        try:
+            period = time_period(start or None, end or None)
+        except PeriodError as error:
+            with self._lock:
+                self._period_fields = (start, end)
+                self._period_error = str(error)
+            return False
+        with self._lock:
+            self._period = period
+            self._period_fields = (start, end)
+            self._period_error = None
+        return True
+
     def analyse(self) -> None:
         """Analyse every dropped file, now or as soon as a running analysis ends."""
         with self._lock:
@@ -199,12 +231,32 @@ class Workspace:
                 "incomplete": list(outcome.incomplete),
                 "summary": list(outcome.summary),
                 "error": outcome.error,
+                "period": {
+                    "from": self._period_fields[0],
+                    "to": self._period_fields[1],
+                    "error": self._period_error,
+                },
             }
 
     def report(self) -> str | None:
         """Return the latest report, or None when there is none."""
         with self._lock:
             return self._outcome.report
+
+    def report_to_save(self) -> tuple[str, str] | None:
+        """Return the latest report and the name to save it as, or None.
+
+        Returns:
+            The name, after the time of the analysis in UTC, such as
+            ``logiosa-report-2026-12-08T0915Z.html``, and the report; or None
+            while an analysis runs or when there is no report, so a saved
+            report never mixes an old and a new analysis.
+        """
+        with self._lock:
+            outcome = self._outcome
+            if self._running or outcome.report is None or outcome.made is None:
+                return None
+            return f"logiosa-report-{outcome.made:%Y-%m-%dT%H%MZ}.html", outcome.report
 
     def wait(self, timeout: float = 30) -> bool:
         """Wait until no analysis runs; for tests and for stopping.
@@ -242,9 +294,10 @@ class Workspace:
                     return
                 self._started = generation = self._wanted
                 files = list(self._files)
+                period = self._period
                 self._lines_read = 0
             try:
-                outcome = self._run(files, self._count)
+                outcome = self._run(files, period, self._count)
             except Exception as error:  # a fault in this tool must not stop the page
                 outcome = _Outcome(error=f"the analysis failed: {error!r}")
             with self._lock:
@@ -256,7 +309,10 @@ class Workspace:
             self._lines_read = lines_read
 
     def _run(
-        self, files: list[DroppedFile], progress: Callable[[int], None]
+        self,
+        files: list[DroppedFile],
+        period: TimePeriod | None,
+        progress: Callable[[int], None],
     ) -> _Outcome:
         """Analyse the files with the rule files as they are now."""
         loaded, outcome = self._load_rules()
@@ -265,11 +321,13 @@ class Workspace:
         result = scan_files(
             [f.path for f in files],
             loaded.rules,
+            period,
             names={f.path: f.name for f in files},
             progress=progress,
         )
+        outcome.made = datetime.now(UTC)
         header = ReportHeader(
-            made=datetime.now(UTC),
+            made=outcome.made,
             rule_files=(self.rules_path, self.rules_path.parent / LOG_FORMAT_FILE),
         )
         outcome.report = render_html(

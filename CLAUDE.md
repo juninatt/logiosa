@@ -99,7 +99,8 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   `filtering_rules.yaml` and `log_format.yaml` again on every analysis and
   page load and shows the rules, which are not edited on the page. Dropped
   log files are kept in a temporary folder removed at stop and analysed
-  together at every change (`src/logiosa/ui.py`, `ui_workspace.py`,
+  together at every change; the fields From and To set the time period, and
+  Save report downloads the report shown, never during an analysis (`src/logiosa/ui.py`, `ui_workspace.py`,
   `ui_page.py`, D-022).
 - **Time period:** `lo scan --from 08:00 --to 09:30` reads only the log
   lines whose time of day in UTC lies inside it; both ends are included,

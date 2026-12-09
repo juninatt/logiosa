@@ -1,15 +1,18 @@
 import http.client
 import io
 import json
+import re
 import threading
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 import pytest
 from typer.testing import CliRunner
 
 from logiosa.cli import app
+from logiosa.scan import ScanResult, scan_files
 from logiosa.ui import UiServer
 
 RULES = """\
@@ -401,3 +404,107 @@ def test_stopping_removes_the_copies(rules: Path) -> None:
 
     assert ui.close() is True
     assert not ui.workspace.folder.exists()
+
+
+# The time period and Save report
+
+
+def _period(ui: UiServer, start: str, end: str) -> dict[str, object]:
+    query = f"from={quote(start)}&to={quote(end)}"
+    _call(ui, "POST", f"/{ui.key}/period?{query}")
+    assert ui.workspace.wait()
+    state: dict[str, object] = json.loads(_get(ui, f"/{ui.key}/state")[2])
+    return state
+
+
+def test_time_period_reads_only_the_log_lines_inside_it(server: UiServer) -> None:
+    upload(server, "a.log", LOG.encode())
+    analyse(server)
+
+    state = _period(server, "08:00:02", "")
+
+    assert state["period"] == {"from": "08:00:02", "to": "", "error": None}
+    assert state["report"] == 2
+    assert state["summary"] == [
+        "Read 3 log lines from 1 file: 1 critical finding, 0 static findings, "
+        "0 findings, 0 selected by show_log_levels.",
+        "Outside the time period --from 08:00:02: 0 critical findings, "
+        "0 static findings, 1 other log line.",
+    ]
+    assert "<dt>Time period</dt><dd>--from 08:00:02</dd>" in report(server)
+
+
+def test_empty_fields_read_the_whole_day(server: UiServer) -> None:
+    upload(server, "a.log", LOG.encode())
+    _period(server, "08:00:02", "")
+
+    state = _period(server, " ", "")
+
+    assert len(state["summary"]) == 1  # type: ignore[arg-type]
+    assert "Time period" not in report(server)
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "message"),
+    [
+        ("8.00", "", "--from 8.00: is not a clock time; write it as 08:00"),
+        ("", "25:00", "--to 25:00: there is no such time of day"),
+        ("10:00", "09:00", "--from 10:00 is later than --to 09:00"),
+    ],
+)
+def test_clock_time_that_cannot_be_used_is_stated_and_nothing_is_analysed(
+    server: UiServer, start: str, end: str, message: str
+) -> None:
+    upload(server, "a.log", LOG.encode())
+    _period(server, "08:00:02", "")
+
+    state = _period(server, start, end)
+
+    period = state["period"]
+    assert isinstance(period, dict)
+    assert message in period["error"]
+    assert (period["from"], period["to"]) == (start, end)
+    assert state["report"] == 1
+    assert "--from 08:00:02" in report(server)
+
+
+def test_saved_report_is_the_report_shown_named_after_its_time(
+    server: UiServer,
+) -> None:
+    assert _get(server, f"/{server.key}/report/download")[0] == 409
+    upload(server, "a.log", LOG.encode())
+    analyse(server)
+
+    status, headers, body = _get(server, f"/{server.key}/report/download")
+
+    assert status == 200
+    disposition = headers["Content-Disposition"]
+    assert re.fullmatch(
+        r'attachment; filename="logiosa-report-\d{4}-\d\d-\d\dT\d{4}Z\.html"',
+        disposition,
+    )
+    assert body == report(server)
+    assert _get(server, "/report/download")[0] == 404
+
+
+def test_report_cannot_be_saved_while_an_analysis_runs(
+    server: UiServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    upload(server, "a.log", LOG.encode())
+    analyse(server)
+    release = threading.Event()
+    real_scan = scan_files
+
+    def slow_scan(*args: Any, **kwargs: Any) -> ScanResult:
+        release.wait(10)
+        return real_scan(*args, **kwargs)
+
+    monkeypatch.setattr("logiosa.ui_workspace.scan_files", slow_scan)
+    _call(server, "POST", f"/{server.key}/analyse")
+
+    status, _, _ = _get(server, f"/{server.key}/report/download")
+    release.set()
+    assert server.workspace.wait()
+
+    assert status == 409
+    assert _get(server, f"/{server.key}/report/download")[0] == 200

@@ -6,6 +6,11 @@ folder. After each change of the files the page asks the server to
 analyse them all and shows its progress; the report is the same HTML that
 ``lo scan --html`` writes, shown in a frame that cannot reach the page.
 
+The fields From and To set the time period, read as ``--from`` and ``--to``
+of ``lo scan``; a change analyses again, and a clock time that cannot be
+used is marked at its field. Save report downloads the report shown, as the
+file ``lo scan --html`` writes; it cannot be used while an analysis runs.
+
 Warnings, incomplete input and a mistake in a rule file stand in a red box
 at the top that cannot be closed or folded away. Every text from the server
 is set as text, never as HTML.
@@ -148,11 +153,20 @@ _FILES = """\
 <input type="file" id="picker" multiple hidden></div>
 <ul id="files"></ul>
 <p id="status">No log files yet.</p>
+</section>
+<section>
+<h2>Time period, UTC</h2>
+<p><label>From <input id="from" size="15" placeholder="08:00"
+autocomplete="off"></label>
+<label>To <input id="to" size="15" placeholder="09:30" autocomplete="off"></label>
+Empty fields read the whole day; 09:30 includes all of 09:30.</p>
+<p id="period-error" class="field-error" hidden></p>
 </section>"""
 
 _REPORT = """\
 <section>
 <h2>Report</h2>
+<p><button type="button" id="save" disabled>Save report</button></p>
 <iframe id="report" title="Report" sandbox="allow-scripts" hidden></iframe>
 </section>"""
 
@@ -190,6 +204,8 @@ body.dragging #drop { border-color: #1565c0; background: #e3f2fd; }
 #files li { padding: 2px 0; }
 #files button { margin-left: 0.5rem; }
 #report { width: 100%; height: 80vh; border: 1px solid #ccc; }
+input.invalid { border: 2px solid #c62828; }
+.field-error { color: #c62828; font-weight: 600; }
 """
 
 _SCRIPT = """
@@ -199,6 +215,10 @@ _SCRIPT = """
   const status = document.getElementById("status");
   const frame = document.getElementById("report");
   const picker = document.getElementById("picker");
+  const start = document.getElementById("from");
+  const end = document.getElementById("to");
+  const periodError = document.getElementById("period-error");
+  const save = document.getElementById("save");
   const number = (n) => n.toLocaleString("en").replace(/,/g, " ");
   let shownReport = 0;
   let polling = false;
@@ -256,10 +276,37 @@ _SCRIPT = """
     } else {
       status.textContent = state.summary.join(" ");
     }
+    showPeriod(state.period);
+    save.disabled = state.running || state.report === 0;
     if (state.report !== shownReport) {
       shownReport = state.report;
       showReport(shownReport);
     }
+  }
+
+  function showPeriod(period) {
+    const typing = [start, end].includes(document.activeElement);
+    if (!typing) {
+      start.value = period.from;
+      end.value = period.to;
+    }
+    const message = period.error;
+    periodError.hidden = message === null;
+    periodError.textContent = message === null ? "" : message;
+    const both = message !== null && message.includes(" is later than ");
+    start.classList.toggle("invalid",
+      message !== null && (both || message.startsWith("--from")));
+    end.classList.toggle("invalid",
+      message !== null && (both || message.startsWith("--to")));
+  }
+
+  let periodTimer = null;
+  async function sendPeriod() {
+    clearTimeout(periodTimer);
+    const query = `from=${encodeURIComponent(start.value)}` +
+      `&to=${encodeURIComponent(end.value)}`;
+    show(await call("POST", `period?${query}`));
+    await poll();
   }
 
   async function showReport(number) {
@@ -366,6 +413,21 @@ _SCRIPT = """
       }
     }
     if (found.length) await upload(found);
+  });
+  for (const field of [start, end]) {
+    field.addEventListener("input", () => {
+      clearTimeout(periodTimer);
+      periodTimer = setTimeout(sendPeriod, 800);
+    });
+    field.addEventListener("change", sendPeriod);
+  }
+  save.addEventListener("click", () => {
+    const link = document.createElement("a");
+    link.href = "report/download";
+    link.download = "";
+    document.body.append(link);
+    link.click();
+    link.remove();
   });
   document.getElementById("choose").addEventListener("click", () => picker.click());
   picker.addEventListener("change", async () => {

@@ -13,9 +13,12 @@ Every address starts with ``/<key>/``:
 - ``GET  /<key>/state`` the files, the progress and the warnings, as JSON;
 - ``GET  /<key>/report`` the latest report, the same HTML as ``lo scan
   --html`` writes;
+- ``GET  /<key>/report/download`` the same report as a file to save;
 - ``POST /<key>/files?name=<name>`` one dropped file, as the request body;
 - ``DELETE /<key>/files/<id>`` removes one dropped file;
-- ``POST /<key>/analyse`` analyses every dropped file.
+- ``POST /<key>/analyse`` analyses every dropped file;
+- ``POST /<key>/period?from=<time>&to=<time>`` sets the time period and
+  analyses again when it can be used.
 """
 
 import json
@@ -30,6 +33,7 @@ from logiosa.ui_page import render_page
 from logiosa.ui_workspace import FileNameError, Workspace
 
 _HOST = "127.0.0.1"
+_MOST_DISCARDED = 1 << 20
 _FILE_ROUTE = re.compile(r"files/(\d{1,9})")
 
 _SECURITY = {
@@ -138,6 +142,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(
                 HTTPStatus.OK, "text/html", report.encode("utf-8"), _REPORT_POLICY
             )
+        elif route == "report/download":
+            self._download(workspace)
         else:
             self._not_found()
 
@@ -147,6 +153,13 @@ class _Handler(BaseHTTPRequestHandler):
         workspace = self.server.ui.workspace
         if route == "analyse":
             workspace.analyse()
+            self._json(HTTPStatus.OK, workspace.state())
+        elif route == "period":
+            query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+            start = query.get("from", [""])[0]
+            end = query.get("to", [""])[0]
+            if workspace.set_period(start, end):
+                workspace.analyse()
             self._json(HTTPStatus.OK, workspace.state())
         elif route == "files":
             self._take_file(workspace)
@@ -162,6 +175,21 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, workspace.state())
         else:
             self._not_found()
+
+    def _download(self, workspace: Workspace) -> None:
+        """Send the latest report as a file to save, never during an analysis."""
+        saved = workspace.report_to_save()
+        if saved is None:
+            self._json(HTTPStatus.CONFLICT, {"message": "no finished report to save"})
+            return
+        name, report = saved
+        self._send(
+            HTTPStatus.OK,
+            "text/html",
+            report.encode("utf-8"),
+            _REPORT_POLICY,
+            {"Content-Disposition": f'attachment; filename="{name}"'},
+        )
 
     def _take_file(self, workspace: Workspace) -> None:
         query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
@@ -200,6 +228,9 @@ class _Handler(BaseHTTPRequestHandler):
         return path.removeprefix(prefix) if path.startswith(prefix) else None
 
     def _not_found(self) -> None:
+        length = self.headers.get("Content-Length", "")
+        if length.isdigit():
+            self._discard(min(int(length), _MOST_DISCARDED))
         self._send(HTTPStatus.NOT_FOUND, "text/plain", b"Not found", None)
 
     def _json(self, status: HTTPStatus, content: object) -> None:
@@ -207,9 +238,16 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(status, "application/json", body, None)
 
     def _send(
-        self, status: HTTPStatus, kind: str, body: bytes, policy: str | None
+        self,
+        status: HTTPStatus,
+        kind: str,
+        body: bytes,
+        policy: str | None,
+        extra: dict[str, str] | None = None,
     ) -> None:
         self.send_response(status)
+        for name, value in (extra or {}).items():
+            self.send_header(name, value)
         self.send_header("Content-Type", f"{kind}; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Content-Security-Policy", policy or "default-src 'none'")
