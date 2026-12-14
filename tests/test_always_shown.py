@@ -442,7 +442,10 @@ def test_html_report_style_never_hides_a_log_line() -> None:
     style = page[page.index("<style>") : page.index("</style>")]
 
     hiding = [rule for rule in style.splitlines() if "display: none" in rule]
-    assert hiding == [".folded { display: none; font-weight: normal; color: #555; }"]
+    assert hiding == [
+        ".folded { display: none; font-weight: normal; font-size: 0.95rem; "
+        "color: var(--muted); }"
+    ]
     assert "visibility" not in style
     assert page.index("<h2>Warnings (1)</h2>") < page.index("<h2>Critical findings")
 

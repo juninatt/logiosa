@@ -130,10 +130,10 @@ def test_report_holds_the_sections_in_the_order_of_the_terminal(folder: Path) ->
     titles = [
         "<h1>Logiosa report</h1>",
         "<h2>Warnings (1)</h2>",
-        "<h2>Critical findings (3)</h2>",
-        "<h2>Static findings (2)</h2>",
-        "<h2>Findings (2)",
-        "<h2>Selected by show_log_levels (2)",
+        '<h2>Critical findings <span class="count">3</span></h2>',
+        '<h2>Static findings <span class="count">2</span></h2>',
+        '<h2>Findings <span class="count">2</span>',
+        '<h2>Selected by show_log_levels <span class="count">2</span>',
         "<h2>Summary</h2>",
     ]
     positions = [page.index(title) for title in titles]
@@ -271,3 +271,13 @@ def _flags() -> CriticalFlags:
         interrupted_log_line=True,
         missing_end_of_file=True,
     )
+
+
+def test_each_group_has_the_colour_of_its_matches(folder: Path) -> None:
+    page = _report(folder)
+
+    assert '<section class="group critical">' in page
+    assert '<section class="group static">' in page
+    assert '<details class="group findings" open>' in page
+    assert '<details class="group show-log-levels" open>' in page
+    assert '<div class="bar"><h1>Logiosa report</h1></div>' in page
