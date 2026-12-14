@@ -122,10 +122,13 @@ on the page, the same report as `lo scan --html` writes. Every change of
 the files starts a new analysis. Warnings and incomplete input stand at
 the top of the page. The fields From and To set a time period, as `--from`
 and `--to` do, and Save report downloads the report shown as a file. The
-page is served only to your own computer, behind
-a random key in its address, and the copies of the dropped files are
-removed when you stop it with Ctrl+C. Change the rules in a text editor;
-they are read again at every analysis.
+page is served only to your own computer, behind a random key in its
+address, and the copies of the dropped files are removed when you stop it
+with Ctrl+C. Change the rules in a text editor; they are read again at
+every analysis.
+
+![The report in lo ui with critical findings, static findings and the
+colours of the matches](images/lo-ui-report.jpg)
 
 ## Development
 
