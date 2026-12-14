@@ -1,6 +1,6 @@
 [project]
 name = "logiosa"
-version = "0.1.0.dev0"
+version = "1.0.0"
 description = "Lift the important log lines out of noisy logs."
 readme = "README.md"
 license = "MIT"
@@ -8,7 +8,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Petter Bergström Talje" }]
 requires-python = ">=3.11"
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
