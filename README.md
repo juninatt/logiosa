@@ -4,9 +4,13 @@
 
 A command-line tool that lifts the important lines out of noisy logs.
 
-> **Status:** early development, not yet released. `lo scan` works in the
-> terminal and as an HTML report, and `lo ui` in the browser. The design
-> decisions are in [DECISIONS.md](DECISIONS.md).
+> **Status:** version 1.0.0. `lo scan` works in the terminal and as an
+> HTML report, and `lo ui` in the browser. The changes are in
+> [CHANGELOG.md](CHANGELOG.md) and the design decisions in
+> [DECISIONS.md](DECISIONS.md).
+
+![The report in lo ui with critical findings, static findings and the
+colours of the matches](images/lo-ui-report.jpg)
 
 ## Features
 
@@ -126,9 +130,6 @@ page is served only to your own computer, behind a random key in its
 address, and the copies of the dropped files are removed when you stop it
 with Ctrl+C. Change the rules in a text editor; they are read again at
 every analysis.
-
-![The report in lo ui with critical findings, static findings and the
-colours of the matches](images/lo-ui-report.jpg)
 
 ## Development
 

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-14
+
 ### Added
 
 - Project skeleton with the `logiosa` command, its short alias `lo`, and a
@@ -93,3 +95,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Raise the minimum versions of `typer` (0.13) and `pyyaml` (6.0.1): the
   previous minimums failed with current `click` and on Python 3.12.
+
+[Unreleased]: https://github.com/juninatt/logiosa/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/juninatt/logiosa/releases/tag/v1.0.0
