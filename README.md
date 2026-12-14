@@ -4,10 +4,11 @@
 
 A command-line tool that lifts the important lines out of noisy logs.
 
-> **Status:** early development. Only `lo --version` works so far. The
-> design decisions are in [DECISIONS.md](DECISIONS.md).
+> **Status:** early development, not yet released. `lo scan` works in the
+> terminal and as an HTML report, and `lo ui` in the browser. The design
+> decisions are in [DECISIONS.md](DECISIONS.md).
 
-## Planned first
+## Features
 
 - **Log levels.** Every log line's own log level is recognised: a value
   from the `accepted_log_levels` list, such as ERROR, WARN, INFO or DEBUG,
