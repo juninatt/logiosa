@@ -22,6 +22,7 @@ from dataclasses import fields
 from pathlib import Path
 
 from logiosa.rules import LOG_FORMAT_FILE, FilteringRules, KeywordList
+from logiosa.web_style import BASE_STYLE
 
 
 def render_page(
@@ -42,7 +43,7 @@ def render_page(
         The page as one HTML document.
     """
     body = [
-        "<h1>Logiosa</h1>",
+        '<div class="bar"><h1>Logiosa</h1></div>',
         '<div id="alerts">',
         *alerts(warnings, [], error),
         "</div>",
@@ -104,7 +105,7 @@ def _rules(rules_path: Path, rules: FilteringRules | None) -> Iterator[str]:
             ("accepted_log_levels", rules.accepted_log_levels),
             ("show_log_levels", rules.show_log_levels),
         ):
-            yield _row(name, "always", "never", values)
+            yield _row(name, "always", "never", values, _BADGE.get(name))
         yield _keyword_row(rules.log_request)
         yield "</table>"
         yield "<h3>Static rules</h3>"
@@ -112,7 +113,11 @@ def _rules(rules_path: Path, rules: FilteringRules | None) -> Iterator[str]:
         for flag in fields(rules.critical):
             critical = getattr(rules.critical, flag.name)
             group = "critical finding" if critical else "static finding"
-            yield f"<li><code>{flag.name}</code>: {group}</li>"
+            badge = "critical" if critical else "static"
+            yield (
+                f"<li><code>{flag.name}</code>: "
+                f'<span class="group-badge {badge}">{group}</span></li>'
+            )
         yield "</ul>"
         rule = rules.effective_level
         level = f"{rule.opening}…{rule.closing} after {rule.after!r}"
@@ -134,11 +139,27 @@ def _keyword_row(keyword_list: KeywordList) -> str:
         str(keyword_list.case_sensitive).lower(),
         str(keyword_list.match_part_of_words).lower(),
         keyword_list.keywords,
+        _BADGE.get(keyword_list.name),
     )
 
 
-def _row(name: str, case: str, words: str, values: Sequence[str]) -> str:
-    shown = ", ".join(f"<code>{html.escape(value)}</code>" for value in values)
+# The mark each list's values get: the colour of their matches in the report.
+_BADGE = {
+    "must_show": "must-show",
+    "show": "show",
+    "ignore": "ignore",
+    "show_log_levels": "show-log-levels",
+}
+
+
+def _row(
+    name: str, case: str, words: str, values: Sequence[str], colour: str | None
+) -> str:
+    tag, css = ("mark", f"badge {colour}") if colour else ("span", "badge")
+    shown = " ".join(
+        f'<{tag} class="{css}"><code>{html.escape(value)}</code></{tag}>'
+        for value in values
+    )
     return (
         f"<tr><td><code>{name}</code></td><td>{case}</td><td>{words}</td>"
         f"<td>{shown or '<em>empty</em>'}</td></tr>"
@@ -186,27 +207,46 @@ _PAGE = """\
 </html>
 """
 
-_STYLE = """
-body { font-family: system-ui, sans-serif; margin: 0 1.5rem 3rem; color: #1b1b1b; }
-h1 { margin: 1rem 0 0.5rem; }
-h2 { font-size: 1.2rem; margin: 1.5rem 0 0.5rem; }
-h3 { font-size: 1rem; margin: 1rem 0 0.25rem; }
-dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; }
-dt { font-weight: 600; }
-dd { margin: 0; overflow-wrap: anywhere; }
-table { border-collapse: collapse; }
-th, td { text-align: left; padding: 2px 10px 2px 0; vertical-align: top; }
-.alert { border-left: 6px solid #c62828; background: #fdecea; }
-.alert { padding: 0 1rem 0.5rem; margin-top: 1rem; }
-#drop { border: 2px dashed #888; padding: 1.5rem; text-align: center; }
-body.dragging #drop { border-color: #1565c0; background: #e3f2fd; }
-#files { list-style: none; padding: 0; }
-#files li { padding: 2px 0; }
-#files button { margin-left: 0.5rem; }
-#report { width: 100%; height: 80vh; border: 1px solid #ccc; }
-input.invalid { border: 2px solid #c62828; }
-.field-error { color: #c62828; font-weight: 600; }
+_STYLE = (
+    BASE_STYLE
+    + """
+h3 { font-family: inherit; font-size: 1rem; color: var(--text); }
+#drop {
+  border: 2px dashed var(--accent); border-radius: 10px; padding: 1.5rem;
+  text-align: center; background: var(--accent-soft); color: var(--muted);
+}
+body.dragging #drop { background: #dfe3fd; border-style: solid; }
+#files { list-style: none; padding: 0; margin: 0.75rem 0 0; }
+#files li { padding: 4px 0; border-bottom: 1px solid var(--line); }
+#files button { margin-left: 0.5rem; padding: 0.1rem 0.6rem; font-size: 0.9rem; }
+#status { color: var(--muted); }
+#report {
+  display: block; width: 100%; height: 80vh;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--page);
+}
+#report[hidden] { display: none; }
+label { margin-right: 1rem; }
+input.invalid { border: 2px solid var(--alert); }
+.field-error { color: var(--alert); font-weight: 600; }
+table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; }
+th, td {
+  text-align: left; padding: 6px 12px 6px 0; vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+th { color: var(--muted); font-weight: 600; font-size: 0.9rem; }
+.badge {
+  display: inline-block; margin: 1px 4px 1px 0; padding: 0 6px;
+  border-radius: 4px; background: var(--stripe); border: 1px solid var(--line);
+}
+mark.badge { border-color: transparent; }
+.group-badge {
+  display: inline-block; padding: 0 8px; border-radius: 999px;
+  color: #fff; font-size: 0.85rem;
+}
+.group-badge.critical { background: var(--critical); }
+.group-badge.static { background: var(--static); }
 """
+)
 
 _SCRIPT = """
 (() => {

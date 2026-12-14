@@ -31,6 +31,7 @@ from logiosa.filtering import Decision, Match
 from logiosa.report import summary
 from logiosa.rules import CriticalFlags
 from logiosa.scan import STATIC_RULE_SOURCES, Group, ScanResult, ShownLogLine
+from logiosa.web_style import BASE_STYLE
 
 _SOURCE_ORDER = (
     "must_show",
@@ -343,59 +344,18 @@ _PAGE = """\
 </html>
 """
 
-_STYLE = """
-:root {
-  --page: #f3f4f8; --card: #ffffff; --text: #1f2330; --muted: #5c6273;
-  --line: #e2e5ee; --stripe: #f7f8fb;
-  --accent: #4338ca; --accent-dark: #3730a3; --accent-soft: #eef0fe;
-  --critical: #d32f2f; --static: #ef6c00; --findings: #1e88e5;
-  --show-log-levels: #43a047; --alert: #c62828; --alert-soft: #fdecea;
-}
-* { box-sizing: border-box; }
-body {
-  font-family: system-ui, "Segoe UI", sans-serif; margin: 0; padding: 0 0 3rem;
-  background: var(--page); color: var(--text); line-height: 1.45;
-}
-body > * { margin-left: 1.5rem; margin-right: 1.5rem; }
-.bar {
-  margin: 0 0 1.25rem; padding: 0.9rem 1.5rem;
-  background: var(--accent); color: #fff;
-}
-.bar h1 { margin: 0; font-size: 1.4rem; font-weight: 650; letter-spacing: 0.01em; }
-header, section, details.group {
-  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-  padding: 0.75rem 1.25rem 1rem; margin-top: 1rem;
-  box-shadow: 0 1px 2px rgba(20, 24, 40, 0.05);
-}
-h2 { font-size: 1.15rem; margin: 0.25rem 0 0.5rem; display: inline-block; }
-h3 {
-  font-size: 0.9rem; margin: 1rem 0 0.3rem; color: var(--muted);
-  font-family: ui-monospace, "Cascadia Mono", monospace;
-}
-dl {
-  display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem;
-  margin: 0.25rem 0 0.5rem;
-}
-dt { font-weight: 600; color: var(--muted); }
-dd { margin: 0; overflow-wrap: anywhere; }
+_STYLE = (
+    BASE_STYLE
+    + """
+h2 { display: inline-block; }
 .legend mark { padding: 1px 6px; }
 #search {
   position: sticky; top: 0; z-index: 1; margin-top: 1rem; padding: 0.6rem 1rem;
   background: var(--card); border: 1px solid var(--line); border-radius: 10px;
   box-shadow: 0 2px 6px rgba(20, 24, 40, 0.08);
 }
-#search input {
-  width: 20rem; max-width: 60%; padding: 0.35rem 0.6rem;
-  border: 1px solid var(--line); border-radius: 6px; font: inherit;
-}
-button {
-  font: inherit; padding: 0.3rem 0.8rem; border-radius: 6px; cursor: pointer;
-  border: 1px solid var(--accent); background: var(--card); color: var(--accent);
-}
-button:hover { background: var(--accent-soft); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#search input { width: 20rem; max-width: 60%; }
 #count { margin-left: 0.5rem; color: var(--muted); }
-.alert { border-left: 6px solid var(--alert); background: var(--alert-soft); }
 section.group, details.group { border-left-width: 6px; }
 .group.critical { border-left-color: var(--critical); }
 .group.static { border-left-color: var(--static); }
@@ -424,14 +384,9 @@ details:not([open]) .folded { display: inline; }
 .line.hit { outline: 2px solid #f9a825; outline-offset: -2px; }
 .line.current { background: #fff59d; }
 .none { color: var(--muted); }
-mark { color: inherit; border-radius: 3px; padding: 0 1px; }
-mark.ignore { background: #e0e0e0; text-decoration: line-through; color: #555; }
-mark.show-log-levels { background: #c8e6c9; }
-mark.show { background: #bbdefb; }
-mark.static { background: #ffe0b2; }
-mark.must-show { background: #ffcdd2; }
 .summary p { margin: 0.25rem 0; }
 """
+)
 
 _SCRIPT = """
 (() => {

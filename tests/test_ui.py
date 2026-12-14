@@ -182,8 +182,14 @@ def test_page_shows_the_rule_files_and_their_lists(
     assert "<code>overheated</code>" in body
     assert "<code>&lt;b&gt;x&lt;/b&gt;</code>" in body
     assert "<td><code>show</code></td><td>false</td><td>true</td>" in body
-    assert "<code>invalid_log_level</code>: static finding" in body
-    assert "<code>missing_log_level</code>: critical finding" in body
+    assert (
+        "<code>invalid_log_level</code>: "
+        '<span class="group-badge static">static finding</span>'
+    ) in body
+    assert (
+        "<code>missing_log_level</code>: "
+        '<span class="group-badge critical">critical finding</span>'
+    ) in body
 
 
 def test_page_shows_the_warnings_at_the_top(server: UiServer) -> None:
@@ -508,3 +514,11 @@ def test_report_cannot_be_saved_while_an_analysis_runs(
 
     assert status == 409
     assert _get(server, f"/{server.key}/report/download")[0] == 200
+
+
+def test_rule_values_have_the_colours_of_their_matches(server: UiServer) -> None:
+    body = _get(server, f"/{server.key}/")[2]
+
+    assert '<mark class="badge must-show"><code>overheated</code></mark>' in body
+    assert '<span class="badge"><code>DEBUG</code></span>' in body
+    assert '<div class="bar"><h1>Logiosa</h1></div>' in body

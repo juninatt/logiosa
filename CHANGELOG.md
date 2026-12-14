@@ -63,7 +63,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and folders dropped onto the page, or chosen in a file dialog, are
   analysed at once with the same code as `lo scan`, and the report is
   shown on the page. Warnings and incomplete input stand at the top. The
-  rule files are read again at every analysis. The fields From and To set a
+  rule files are read again at every analysis. The page has the same look
+  as the HTML report, and the values in the rules table have the colours
+  of their matches in the report. The fields From and To set a
   time period, and Save report downloads the report shown, named after the
   time of the analysis. Ctrl+C stops it and removes the copies of the
   dropped files.
