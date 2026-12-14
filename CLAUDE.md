@@ -93,7 +93,8 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   one self-contained HTML file, each log line under every heading of a list
   or static rule it matches, across the groups; the terminal then shows
   only incomplete input, warnings and the summary
-  (`src/logiosa/html_report.py`, D-021).
+  (`src/logiosa/html_report.py`, D-021); the page of `lo ui` shares its
+  look (`src/logiosa/web_style.py`).
 - **`lo ui`:** a local web server on 127.0.0.1, on a free port, that
   answers only requests with its random key and its own `Host`; it reads
   `filtering_rules.yaml` and `log_format.yaml` again on every analysis and

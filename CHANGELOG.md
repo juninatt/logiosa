@@ -51,8 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file that fetches nothing. Within each group the log lines stand under a
   heading per list or static rule and value, what matched is coloured, an
   `ignore` keyword is struck through, and a search marks log lines without
-  hiding any. The terminal then shows only incomplete input, warnings, the
-  summary and where the report was written.
+  hiding any. Each group stands on a card with a border and a count in the
+  colour of its matches, under an indigo title bar, and the search stays
+  at the top while scrolling. The terminal then shows only incomplete
+  input, warnings, the summary and where the report was written.
 - A value in `show_log_levels` that is not in `accepted_log_levels`, such as
   `WARNING` when the accepted value is `WARN`, gives a warning, because it
   selects no log line.
@@ -60,8 +62,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   127.0.0.1, on a free port, behind a random key in the address. Log files
   and folders dropped onto the page, or chosen in a file dialog, are
   analysed at once with the same code as `lo scan`, and the report is
-  shown on the page. Warnings and incomplete input stand at the top. The
-  rule files are read again at every analysis. The fields From and To set a
+  shown on the page. Warnings, incomplete input and files that could not
+  be added stand at the top; the files not added stay there until the
+  next files are dropped or chosen. The rule files are read again at
+  every analysis. The page has the same look as the HTML report, and the
+  values in the rules table have the colours of their matches in the
+  report. The fields From and To set a
   time period, and Save report downloads the report shown, named after the
   time of the analysis. Ctrl+C stops it and removes the copies of the
   dropped files.

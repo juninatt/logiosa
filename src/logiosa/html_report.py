@@ -31,6 +31,7 @@ from logiosa.filtering import Decision, Match
 from logiosa.report import summary
 from logiosa.rules import CriticalFlags
 from logiosa.scan import STATIC_RULE_SOURCES, Group, ScanResult, ShownLogLine
+from logiosa.web_style import BASE_STYLE
 
 _SOURCE_ORDER = (
     "must_show",
@@ -45,6 +46,14 @@ _SOURCE_ORDER = (
 )
 
 _FOLDABLE = frozenset({Group.FINDINGS, Group.SHOW_LOG_LEVELS})
+
+# The class that gives each group the colour of its matches.
+_GROUP_CLASS = {
+    Group.CRITICAL_FINDINGS: "critical",
+    Group.STATIC_FINDINGS: "static",
+    Group.FINDINGS: "findings",
+    Group.SHOW_LOG_LEVELS: "show-log-levels",
+}
 
 _COUNTED_ONCE = (
     "The summary counts each log line once, in the first group it belongs "
@@ -169,15 +178,16 @@ def _groups(result: ScanResult, critical: CriticalFlags) -> Iterator[str]:
 def _group(
     group: Group, count: int, headings: dict[_HeadingKey, list[ShownLogLine]]
 ) -> Iterator[str]:
-    title = f"{html.escape(group.value)} ({count})"
+    title = f'{html.escape(group.value)} <span class="count">{count}</span>'
+    css_class = f"group {_GROUP_CLASS[group]}"
     if group in _FOLDABLE:
-        yield '<details class="group" open>'
+        yield f'<details class="{css_class}" open>'
         yield (
             f"<summary><h2>{title}"
             '<span class="folded"> — hidden, click to show</span></h2></summary>'
         )
     else:
-        yield '<section class="group">'
+        yield f'<section class="{css_class}">'
         yield f"<h2>{title}</h2>"
     if not headings:
         yield '<p class="none">none</p>'
@@ -246,8 +256,8 @@ def _header(result: ScanResult, header: ReportHeader) -> Iterator[str]:
     made = f"{header.made:%Y-%m-%d %H:%M:%S} UTC, logiosa {__version__}"
     files = ", ".join(path.name for path in result.files) or "none"
     rules = "<br>".join(html.escape(str(path)) for path in header.rule_files)
+    yield '<div class="bar"><h1>Logiosa report</h1></div>'
     yield "<header>"
-    yield "<h1>Logiosa report</h1>"
     yield "<dl>"
     yield f"<dt>Run</dt><dd>{html.escape(made)}</dd>"
     yield f"<dt>Log files</dt><dd>{html.escape(files)}</dd>"
@@ -262,13 +272,13 @@ def _header(result: ScanResult, header: ReportHeader) -> Iterator[str]:
         '<mark class="show-log-levels">show_log_levels</mark> '
         '<mark class="ignore">ignore</mark></p>'
     )
+    yield "</header>"
     yield (
         '<div id="search"><input type="search" placeholder="Search log lines" '
         'aria-label="Search log lines"> <button type="button" data-step="-1">'
         'Previous</button> <button type="button" data-step="1">Next</button> '
         '<span id="count"></span></div>'
     )
-    yield "</header>"
 
 
 def _incomplete(result: ScanResult) -> Iterator[str]:
@@ -334,39 +344,49 @@ _PAGE = """\
 </html>
 """
 
-_STYLE = """
-body { font-family: system-ui, sans-serif; margin: 0 1.5rem 3rem; color: #1b1b1b; }
-h1 { margin: 1rem 0 0.5rem; }
-h2 { font-size: 1.2rem; margin: 1.5rem 0 0.5rem; display: inline-block; }
-h3 { font-size: 0.95rem; margin: 1rem 0 0.25rem; font-family: ui-monospace, monospace; }
-dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; }
-dt { font-weight: 600; }
-dd { margin: 0; }
-header { border-bottom: 1px solid #ccc; padding-bottom: 0.5rem; }
-#search { position: sticky; top: 0; background: #fff; padding: 0.5rem 0; }
-#search input { width: 20rem; }
-#count { margin-left: 0.5rem; }
-.alert { border-left: 6px solid #c62828; background: #fdecea; }
-.alert { padding: 0 1rem 0.5rem; margin-top: 1rem; }
-.group { display: block; margin-top: 1rem; }
+_STYLE = (
+    BASE_STYLE
+    + """
+h2 { display: inline-block; }
+.legend mark { padding: 1px 6px; }
+#search {
+  position: sticky; top: 0; z-index: 1; margin-top: 1rem; padding: 0.6rem 1rem;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(20, 24, 40, 0.08);
+}
+#search input { width: 20rem; max-width: 60%; }
+#count { margin-left: 0.5rem; color: var(--muted); }
+section.group, details.group { border-left-width: 6px; }
+.group.critical { border-left-color: var(--critical); }
+.group.static { border-left-color: var(--static); }
+.group.findings { border-left-color: var(--findings); }
+.group.show-log-levels { border-left-color: var(--show-log-levels); }
+.count {
+  display: inline-block; min-width: 1.6em; margin-left: 0.3rem; padding: 0 0.5em;
+  border-radius: 999px; color: #fff; font-size: 0.85rem; text-align: center;
+  vertical-align: 0.1em;
+}
+.critical .count { background: var(--critical); }
+.static .count { background: var(--static); }
+.findings .count { background: var(--findings); }
+.show-log-levels .count { background: var(--show-log-levels); }
 summary { cursor: pointer; }
-.folded { display: none; font-weight: normal; color: #555; }
+.folded { display: none; font-weight: normal; font-size: 0.95rem; color: var(--muted); }
 details:not([open]) .folded { display: inline; }
-.lines { overflow-x: auto; }
-.line { font-family: ui-monospace, monospace; font-size: 0.85rem; }
-.line { white-space: pre; padding: 1px 4px; }
-.line:nth-child(odd) { background: #f6f6f6; }
-.line.hit { outline: 2px solid #f9a825; }
+.lines {
+  overflow-x: auto; border: 1px solid var(--line); border-radius: 6px;
+}
+.line {
+  font-family: ui-monospace, "Cascadia Mono", monospace; font-size: 0.82rem;
+  white-space: pre; padding: 2px 8px;
+}
+.line:nth-child(odd) { background: var(--stripe); }
+.line.hit { outline: 2px solid #f9a825; outline-offset: -2px; }
 .line.current { background: #fff59d; }
-.none { color: #555; }
-mark { color: inherit; border-radius: 2px; }
-mark.ignore { background: #e0e0e0; text-decoration: line-through; color: #555; }
-mark.show-log-levels { background: #c8e6c9; }
-mark.show { background: #bbdefb; }
-mark.static { background: #ffe0b2; }
-mark.must-show { background: #ffcdd2; }
+.none { color: var(--muted); }
 .summary p { margin: 0.25rem 0; }
 """
+)
 
 _SCRIPT = """
 (() => {
