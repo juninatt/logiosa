@@ -11,9 +11,11 @@ of ``lo scan``; a change analyses again, and a clock time that cannot be
 used is marked at its field. Save report downloads the report shown, as the
 file ``lo scan --html`` writes; it cannot be used while an analysis runs.
 
-Warnings, incomplete input and a mistake in a rule file stand in a red box
-at the top that cannot be closed or folded away. Every text from the server
-is set as text, never as HTML.
+Warnings, incomplete input, a mistake in a rule file and the files that
+could not be added stand in a red box at the top that cannot be closed or
+folded away; the files not added stay there until the next files are
+dropped or chosen. Every text from the server is set as text, never as
+HTML.
 """
 
 import html
@@ -261,6 +263,7 @@ _SCRIPT = """
   const save = document.getElementById("save");
   const number = (n) => n.toLocaleString("en").replace(/,/g, " ");
   let shownReport = 0;
+  let notAdded = [];
   let polling = false;
 
   function size(bytes) {
@@ -287,6 +290,7 @@ _SCRIPT = """
 
   function show(state) {
     alerts.replaceChildren();
+    if (notAdded.length) alerts.append(box("Files not added", notAdded));
     if (state.error !== null) {
       alerts.append(box("The rules cannot be used",
         [state.error, "Nothing is analysed until the file is corrected."]));
@@ -395,6 +399,7 @@ _SCRIPT = """
 
   async function upload(files) {
     const problems = [];
+    notAdded = problems;
     for (const [name, file] of files) {
       try {
         await call("POST", `files?name=${encodeURIComponent(name)}`, file);
@@ -403,7 +408,6 @@ _SCRIPT = """
       }
     }
     await analyse();
-    if (problems.length) alerts.prepend(box("Files not added", problems));
   }
 
   function readFolder(entry) {
