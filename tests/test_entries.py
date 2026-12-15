@@ -5,10 +5,6 @@ log_format.yaml; every other log line belongs to the log entry before it.
 The test log files in ``tests/fixtures/entries`` are invented and have the
 same form as the log files the tool is made for: a timestamp with
 microseconds, a device name, a process and an effective log level.
-
-The tests were written before the behaviour was built. Each one that
-needs behaviour not built yet is marked as an expected failure; the mark is
-removed when the behaviour is built and the test passes.
 """
 
 import re
@@ -24,10 +20,6 @@ from logiosa.io import IncompleteInput, LogLine
 from logiosa.rules import EntryStartRule
 
 FIXTURES = Path(__file__).parent / "fixtures" / "entries"
-
-NOT_BUILT = pytest.mark.xfail(
-    reason="log entries over several log lines are not built yet", strict=True
-)
 
 HEADER = "2026-01-01T08:00:01.000000+0000 LANTERN-K7-000123 quillon: [INFO] job"
 END = "2026-01-01T23:58:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] logs fetched"
@@ -287,7 +279,6 @@ def test_log_entry_of_exactly_the_limit_is_not_flagged(folder: Path) -> None:
     assert any("show timeout" in line for line in block)
 
 
-@NOT_BUILT
 def test_log_entry_one_log_line_over_the_limit_is_a_critical_finding(
     folder: Path,
 ) -> None:
@@ -299,7 +290,6 @@ def test_log_entry_one_log_line_over_the_limit_is_a_critical_finding(
     assert any("conflict: ignore heartbeat" in line for line in block)
 
 
-@NOT_BUILT
 def test_keyword_on_the_last_of_450_log_lines_is_found(folder: Path) -> None:
     output = _scan(folder, str(folder / "long_entries.txt"))
 
@@ -327,7 +317,6 @@ def _long_log_entry_rule(folder: Path, setting: str) -> None:
     rules.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-@NOT_BUILT
 def test_limit_is_read_from_filtering_rules_yaml(folder: Path) -> None:
     _long_log_entry_rule(folder, "{critical: true, max_lines: 450}")
 
@@ -338,7 +327,6 @@ def test_limit_is_read_from_filtering_rules_yaml(folder: Path) -> None:
     assert not any("long_log_entry" in line for line in block)
 
 
-@NOT_BUILT
 def test_missing_limit_means_200(folder: Path) -> None:
     _long_log_entry_rule(folder, "{critical: true}")
 
@@ -357,7 +345,6 @@ def test_missing_limit_means_200(folder: Path) -> None:
 # lines.
 
 
-@NOT_BUILT
 def test_changed_log_format_mid_file_is_found_as_a_long_log_entry(
     folder: Path,
 ) -> None:

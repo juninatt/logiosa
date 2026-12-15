@@ -35,6 +35,7 @@ static_rules:
   invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
   missing_end_of_file: {critical: true}
+  long_log_entry: {critical: true}
 """
 
 FORMAT = """\
@@ -97,6 +98,7 @@ def test_reads_every_list_and_rule(tmp_path: Path) -> None:
         invalid_timestamp=True,
         interrupted_log_line=True,
         missing_end_of_file=True,
+        long_log_entry=True,
     )
     assert rules.effective_level == EffectiveLevelRule(": ", "[", "]")
     assert rules.timestamp == TimestampRule(1)
@@ -412,7 +414,8 @@ def test_every_mistake_is_reported_at_once(tmp_path: Path) -> None:
             "  embedded_log_level: {critical: false}\n"
             "  invalid_timestamp: {critical: true}\n"
             "  interrupted_log_line: {critical: true}\n"
-            "  missing_end_of_file: {critical: true}",
+            "  missing_end_of_file: {critical: true}\n"
+            "  long_log_entry: {critical: true}",
             "static_rules: [missing_log_level]",
             "static_rules: must have the static rules under it, for example "
             "static_rules: {missing_log_level: {critical: true}}",
@@ -485,8 +488,10 @@ def test_missing_static_rules_section_makes_every_rule_critical(
 
     loaded = load_filtering_rules(_write(tmp_path, text))
 
-    assert loaded.rules.critical == CriticalFlags(True, True, True, True, True, True)
-    assert len(loaded.warnings) == 6
+    assert loaded.rules.critical == CriticalFlags(
+        True, True, True, True, True, True, True
+    )
+    assert len(loaded.warnings) == 7
 
 
 def test_empty_static_rules_section_makes_every_rule_critical(
@@ -496,8 +501,10 @@ def test_empty_static_rules_section_makes_every_rule_critical(
 
     loaded = load_filtering_rules(_write(tmp_path, text))
 
-    assert loaded.rules.critical == CriticalFlags(True, True, True, True, True, True)
-    assert len(loaded.warnings) == 6
+    assert loaded.rules.critical == CriticalFlags(
+        True, True, True, True, True, True, True
+    )
+    assert len(loaded.warnings) == 7
 
 
 def test_show_log_levels_may_hold_a_value_that_is_not_accepted(
@@ -562,3 +569,49 @@ def test_misshapen_entry_start_stops(
     log_format = _NO_ENTRY_START + entry_start
 
     assert expected in _load_error(tmp_path, VALID, log_format)
+
+
+# The limit of the static rule long_log_entry
+
+
+def test_reads_the_limit_of_long_log_entry(tmp_path: Path) -> None:
+    text = VALID.replace(
+        "long_log_entry: {critical: true}",
+        "long_log_entry: {critical: false, max_lines: 50}",
+    )
+
+    rules = load_filtering_rules(_write(tmp_path, text)).rules
+
+    assert rules.max_entry_lines == 50
+    assert rules.critical.long_log_entry is False
+
+
+def test_missing_limit_of_long_log_entry_is_200_without_a_warning(
+    tmp_path: Path,
+) -> None:
+    loaded = load_filtering_rules(_write(tmp_path, VALID))
+
+    assert loaded.rules.max_entry_lines == 200
+    assert not any("max_lines" in warning for warning in loaded.warnings)
+
+
+@pytest.mark.parametrize(
+    ("setting", "expected"),
+    [
+        ("{critical: true, max_lines: 0}", "max_lines: must be 1 or more"),
+        ("{critical: true, max_lines: many}", "max_lines: must be a whole number"),
+        (
+            "{critical: true, lines: 9}",
+            "lines: unknown name; the allowed names here are critical, max_lines",
+        ),
+        ("200", "long_log_entry: write it as {critical: true, max_lines: 200}"),
+    ],
+)
+def test_misshapen_long_log_entry_stops(
+    tmp_path: Path, setting: str, expected: str
+) -> None:
+    text = VALID.replace(
+        "long_log_entry: {critical: true}", f"long_log_entry: {setting}"
+    )
+
+    assert expected in _load_error(tmp_path, text)

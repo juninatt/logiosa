@@ -35,6 +35,7 @@ static_rules:
   invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
   missing_end_of_file: {critical: true}
+  long_log_entry: {critical: true}
 """
 
 LOG_FORMAT = """\

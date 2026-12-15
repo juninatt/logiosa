@@ -135,7 +135,9 @@ Critical findings and static findings are shown **always**.
   line (a second timestamp of the same form later on the log line, broken
   bytes, or a last log line without a line ending, D-018); a log file
   that lacks its end, found on its last log line and shown whatever the
-  time period (D-020); and incomplete input.
+  time period (D-020); a log entry with more log lines than the
+  `max_lines` limit of `long_log_entry`, 200 when it is missing (D-023);
+  and incomplete input.
 - Each static rule except incomplete input has a `critical` flag in
   `filtering_rules.yaml`. When it is missing, the rule is critical and the
   tool warns. Incomplete input is always written first.

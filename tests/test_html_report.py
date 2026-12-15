@@ -29,6 +29,7 @@ static_rules:
   invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
   missing_end_of_file: {critical: true}
+  long_log_entry: {critical: true}
 """
 
 LOG_FORMAT = """\
@@ -293,6 +294,7 @@ def _flags() -> CriticalFlags:
         invalid_timestamp=True,
         interrupted_log_line=True,
         missing_end_of_file=True,
+        long_log_entry=True,
     )
 
 

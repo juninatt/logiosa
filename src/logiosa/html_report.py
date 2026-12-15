@@ -57,6 +57,7 @@ _SOURCE_ORDER = (
     "invalid_timestamp",
     "interrupted_log_line",
     "missing_end_of_file",
+    "long_log_entry",
 )
 
 _FOLDABLE = frozenset({Group.FINDINGS, Group.SHOW_LOG_LEVELS})

@@ -48,6 +48,7 @@ static_rules:
   invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
   missing_end_of_file: {critical: true}
+  long_log_entry: {critical: true}
 """
 
 LOG_FORMAT = """\
@@ -196,6 +197,7 @@ _QUIET = CriticalFlags(
     invalid_timestamp=False,
     interrupted_log_line=False,
     missing_end_of_file=False,
+    long_log_entry=False,
 )
 
 
@@ -554,10 +556,6 @@ def test_neither_ignore_nor_the_time_period_hides_a_log_file_that_lacks_its_end(
 
 _ENTRY_FIXTURES = Path(__file__).parent / "fixtures" / "entries"
 
-_ENTRIES_NOT_BUILT = pytest.mark.xfail(
-    reason="log entries over several log lines are not built yet", strict=True
-)
-
 
 def _scan_entries(tmp_path: Path, log_file: str, *args: str) -> str:
     """Run ``lo scan`` on one invented log file over several log lines."""
@@ -605,7 +603,6 @@ def test_log_lines_before_the_first_entry_are_always_shown(tmp_path: Path) -> No
     assert "cut_first_line.txt:1  overheated, retrying spool" in critical
 
 
-@_ENTRIES_NOT_BUILT
 def test_long_log_entry_is_shown_although_ignore_matches_its_first_line(
     tmp_path: Path,
 ) -> None:

@@ -26,7 +26,9 @@ case-sensitive and a warning says so. A missing ``match_part_of_words``
 setting is off, without a warning. A missing ``critical`` flag is not a
 mistake either: the static rule is critical and a warning says so. A value
 in ``show_log_levels`` that is not in ``accepted_log_levels``, compared with
-the same letter case, selects no log line, and a warning says so.
+the same letter case, selects no log line, and a warning says so. The
+static rule ``long_log_entry`` also has a ``max_lines`` limit; a missing
+limit is 200, without a warning.
 """
 
 import re
@@ -45,6 +47,7 @@ _STATIC_RULES = (
     "invalid_timestamp",
     "interrupted_log_line",
     "missing_end_of_file",
+    "long_log_entry",
 )
 _FILTERING_NAMES = (
     *_KEYWORD_LISTS,
@@ -59,6 +62,9 @@ _LOG_FORMAT_NAMES = ("effective_level", "timestamp", _ENTRY_START, _LOG_REQUEST)
 LOG_FORMAT_FILE = "log_format.yaml"
 
 _NonEmptyText = Annotated[str, StringConstraints(min_length=1)]
+
+DEFAULT_MAX_ENTRY_LINES = 200
+"""The limit of ``long_log_entry`` when ``max_lines`` is missing."""
 
 
 class RulesError(Exception):
@@ -142,6 +148,8 @@ class CriticalFlags:
             or cannot be read.
         interrupted_log_line: The rule for interrupted log lines.
         missing_end_of_file: The rule for log files that lack their end.
+        long_log_entry: The rule for log entries with more log lines than
+            its limit.
     """
 
     missing_log_level: bool
@@ -150,6 +158,7 @@ class CriticalFlags:
     invalid_timestamp: bool
     interrupted_log_line: bool
     missing_end_of_file: bool
+    long_log_entry: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,6 +182,8 @@ class FilteringRules:
         entry_start: The rule from log_format.yaml that says where a log
             entry begins, or None when every log line is a log entry of its
             own.
+        max_entry_lines: The most log lines a log entry may have before the
+            static rule ``long_log_entry`` finds it.
     """
 
     must_show: KeywordList
@@ -185,6 +196,7 @@ class FilteringRules:
     timestamp: TimestampRule
     log_request: KeywordList
     entry_start: EntryStartRule | None = None
+    max_entry_lines: int = DEFAULT_MAX_ENTRY_LINES
 
 
 @dataclass(frozen=True, slots=True)
@@ -228,6 +240,10 @@ class _StaticRuleFile(_Strict):
     critical: bool | None = None
 
 
+class _LongLogEntryFile(_StaticRuleFile):
+    max_lines: Annotated[int, Field(ge=1)] = DEFAULT_MAX_ENTRY_LINES
+
+
 class _StaticRulesFile(_Strict):
     missing_log_level: _StaticRuleFile | None = None
     invalid_log_level: _StaticRuleFile | None = None
@@ -235,6 +251,7 @@ class _StaticRulesFile(_Strict):
     invalid_timestamp: _StaticRuleFile | None = None
     interrupted_log_line: _StaticRuleFile | None = None
     missing_end_of_file: _StaticRuleFile | None = None
+    long_log_entry: _LongLogEntryFile | None = None
 
 
 class _RulesFile(_Strict):
@@ -314,6 +331,7 @@ def load_filtering_rules(path: Path) -> LoadedRules:
                 f"static_rules > {name}: critical is missing; the rule is critical"
             )
         flags[name] = True if flag is None else flag
+    long_entry = static_rules.long_log_entry
     rule = log_format.effective_level
     rules = FilteringRules(
         must_show=_keyword_list("must_show", parsed.must_show),
@@ -331,6 +349,9 @@ def load_filtering_rules(path: Path) -> LoadedRules:
             None
             if log_format.entry_start is None
             else EntryStartRule(log_format.entry_start.pattern)
+        ),
+        max_entry_lines=(
+            DEFAULT_MAX_ENTRY_LINES if long_entry is None else long_entry.max_lines
         ),
     )
     return LoadedRules(rules, tuple(warnings))
@@ -479,6 +500,8 @@ def _expected_section(
             f"{where}: must have the static rules under it, for example "
             f"{where}: {{missing_log_level: {{critical: true}}}}"
         )
+    if loc[:2] == ("static_rules", "long_log_entry"):
+        return f"{where}: write it as {{critical: true, max_lines: 200}}"
     if loc[0] == "static_rules":
         return f"{where}: write it as {{critical: true}} or {{critical: false}}"
     if loc[0] == "timestamp":
@@ -501,7 +524,9 @@ def _allowed_names(loc: tuple[object, ...], names: tuple[str, ...]) -> str:
     if loc[0] in (*_KEYWORD_LISTS, _LOG_REQUEST):
         return "case_sensitive, match_part_of_words, keywords"
     if loc[0] == "static_rules":
-        return ", ".join(_STATIC_RULES) if len(loc) == 2 else "critical"
+        if len(loc) == 2:
+            return ", ".join(_STATIC_RULES)
+        return "critical, max_lines" if loc[1] == "long_log_entry" else "critical"
     if loc[0] == "timestamp":
         return "word"
     if loc[0] == _ENTRY_START:

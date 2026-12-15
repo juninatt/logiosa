@@ -12,9 +12,10 @@ A log line is shown when any of these holds:
 
 - the ``must_show`` list matches it (a critical finding);
 - a static rule finds it: it has no accepted effective log level, it holds
-  an embedded log level, its timestamp is missing or cannot be read, or it
-  was interrupted (a static finding, or a critical finding when the rule's
-  ``critical`` flag is set);
+  an embedded log level, its timestamp is missing or cannot be read, it
+  was interrupted, or it has more log lines than the limit of
+  ``long_log_entry`` (a static finding, or a critical finding when the
+  rule's ``critical`` flag is set);
 - the ``show_log_levels`` list selects its effective log level;
 - the ``show`` list matches it and the ``ignore`` list does not (a finding).
 
@@ -141,6 +142,7 @@ class LogLineFilter:
         self._log_request = _KeywordMatcher(rules.log_request)
         self._show_log_levels = frozenset(rules.show_log_levels)
         self._critical = rules.critical
+        self._max_entry_lines = rules.max_entry_lines
 
     def decide(
         self, text: str, *, broken_bytes: bool = False, line_ending: bool = True
@@ -254,12 +256,22 @@ class LogLineFilter:
         if signs:
             matches += signs
             critical = critical or self._critical.interrupted_log_line
+        long_entry = len(lines) > self._max_entry_lines
+        if long_entry:
+            matches.append(
+                Match(
+                    "long_log_entry",
+                    f"{len(lines)} log lines, more than {self._max_entry_lines}",
+                )
+            )
+            critical = critical or self._critical.long_log_entry
 
         static = (
             levels.has_no_log_level
             or levels.has_embedded_log_level
             or timestamp.is_invalid
             or bool(signs)
+            or long_entry
         )
         shown = critical or static or selected or (bool(show) and not ignore)
         return Decision(

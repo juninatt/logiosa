@@ -29,8 +29,10 @@ colours of the matches](images/lo-ui-report.jpg)
   always applied, and every run writes a summary of them to
   `static_rules.yaml`. They find log lines with a missing or an invalid log
   level, log lines with an embedded log level, log lines without a readable
-  timestamp, interrupted log lines, log files that lack their end, and
-  input that could not be read to the end, which is always written first.
+  timestamp, interrupted log lines, log files that lack their end, log
+  entries longer than a limit, such as a stack trace that never ends
+  because `entry_start` no longer matches, and input that could not be
+  read to the end, which is always written first.
   For the others, a `critical` flag per rule decides whether they are
   presented as critical findings or static findings; both are always
   shown. If a filter list or flag would have hidden a critical finding or a

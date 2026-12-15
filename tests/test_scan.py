@@ -31,6 +31,7 @@ static_rules:
   invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
   missing_end_of_file: {critical: true}
+  long_log_entry: {critical: true}
 """
 
 LOG_FORMAT = """\
@@ -223,6 +224,7 @@ def test_writes_static_rules_yaml_next_to_filtering_rules(folder: Path) -> None:
         "invalid_timestamp",
         "interrupted_log_line",
         "missing_end_of_file",
+        "long_log_entry",
         "incomplete_input",
     ]
     assert summary["embedded_log_level"]["critical"] is False

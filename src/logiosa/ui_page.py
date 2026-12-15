@@ -116,8 +116,13 @@ def _rules(rules_path: Path, rules: FilteringRules | None) -> Iterator[str]:
             critical = getattr(rules.critical, flag.name)
             group = "critical finding" if critical else "static finding"
             badge = "critical" if critical else "static"
+            limit = (
+                f" (max_lines {rules.max_entry_lines})"
+                if flag.name == "long_log_entry"
+                else ""
+            )
             yield (
-                f"<li><code>{flag.name}</code>: "
+                f"<li><code>{flag.name}</code>{limit}: "
                 f'<span class="group-badge {badge}">{group}</span></li>'
             )
         yield "</ul>"

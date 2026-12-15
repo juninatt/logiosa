@@ -47,6 +47,7 @@ STATIC_RULE_SOURCES = frozenset(
         "invalid_timestamp",
         "interrupted_log_line",
         "missing_end_of_file",
+        "long_log_entry",
     }
 )
 

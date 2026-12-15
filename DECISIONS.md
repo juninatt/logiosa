@@ -338,11 +338,20 @@ matches.
 **Why:** A stack trace is one message. Read line by line, every
 continuation line lacks a timestamp and a log level and would be a static
 finding, and a keyword in a "Caused by" line would lift only that line, out
-of its context. Format changes are not detected: they are seen when the
-report is read.
+of its context. Format changes are not detected as such: they are seen when
+the report is read, and a log entry that grows far beyond a stack trace is
+found by `long_log_entry`.
+
+The static rule `long_log_entry` finds a log entry with more log lines
+than its limit, `max_lines` under `long_log_entry` in
+`filtering_rules.yaml`, 200 when it is missing; it has a `critical` flag
+like the other static rules.
 
 **Consequences:**
 
+- A log format that changes so that `entry_start` no longer matches joins
+  every following log line into one log entry, which `long_log_entry`
+  finds; the run does not stop.
 - Without `entry_start` every log line is a log entry of its own and a
   warning says so, so `log_format.yaml` files written for version 1.0.0
   keep working.
