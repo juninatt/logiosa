@@ -7,6 +7,7 @@ import gzip
 import io
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -679,3 +680,45 @@ def test_damaged_continuation_line_stays_shown_when_collapsed(tmp_path: Path) ->
     assert '<div class="line plain">    frame 1</div>' in page
     assert '<div class="line">    frame \ufffd2</div>' in page
     assert '<div class="line">    frame 3</div>' in page
+
+
+# Dynamic mode: nothing stops being a critical finding without confirmation
+
+
+_DYNAMIC_FIXTURES = Path(__file__).parent / "fixtures" / "dynamic"
+
+
+@pytest.mark.xfail(reason="Dynamic mode is not built yet", strict=True)
+@pytest.mark.parametrize(
+    ("field", "value", "expected"),
+    [
+        ("must_show", "TimeOut", "must_show: overheated is removed"),
+        ("critical", "missing_log_level", "missing_log_level: critical true → false"),
+        ("max_lines", 201, "long_log_entry: max_lines 200 → 201"),
+    ],
+)
+def test_lo_ui_never_saves_a_less_critical_rule_without_confirmation(
+    tmp_path: Path, field: str, value: object, expected: str
+) -> None:
+    for path in _DYNAMIC_FIXTURES.iterdir():
+        (tmp_path / path.name).write_bytes(path.read_bytes())
+    rules_path = tmp_path / "filtering_rules.yaml"
+    before = rules_path.read_bytes()
+    ui = UiServer(rules_path)
+    try:
+        # Any until the workspace can read and save the rules.
+        workspace: Any = ui.workspace
+        form = workspace.rules_form()
+        if field == "must_show":
+            form["must_show"]["keywords"] = f'{value}\n"retry, giving up"'
+        elif field == "critical":
+            form["critical"][value] = False
+        else:
+            form["max_lines"] = value
+        answer = workspace.save_rules(form)
+    finally:
+        ui.close()
+
+    assert answer["saved"] is False
+    assert expected in answer["confirm"]
+    assert rules_path.read_bytes() == before
