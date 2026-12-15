@@ -356,7 +356,6 @@ def test_mistake_stops_save_and_is_named_at_its_field(
 # The page
 
 
-@NOT_BUILT
 def test_page_has_fields_for_the_rules_that_can_be_changed(ui: UiServer) -> None:
     status, page = _call(ui, "GET", "")
 

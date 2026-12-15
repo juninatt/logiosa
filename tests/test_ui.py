@@ -180,20 +180,16 @@ def test_page_shows_the_rule_files_and_their_lists(
     server: UiServer, rules: Path
 ) -> None:
     _, _, body = _get(server, f"/{server.key}/")
+    form = json.loads(_get(server, f"/{server.key}/rules")[2])
 
     assert str(rules) in body
     assert str(rules.parent / "log_format.yaml") in body
-    assert "<code>overheated</code>" in body
-    assert "<code>&lt;b&gt;x&lt;/b&gt;</code>" in body
-    assert "<td><code>show</code></td><td>false</td><td>true</td>" in body
-    assert (
-        "<code>invalid_log_level</code>: "
-        '<span class="group-badge static">static finding</span>'
-    ) in body
-    assert (
-        "<code>missing_log_level</code>: "
-        '<span class="group-badge critical">critical finding</span>'
-    ) in body
+    assert '<textarea id="must_show-keywords"' in body
+    assert form["must_show"]["keywords"] == "overheated\n<b>x</b>"
+    assert form["show"]["case_sensitive"] is False
+    assert form["show"]["match_part_of_words"] is True
+    assert form["critical"]["invalid_log_level"] is False
+    assert form["critical"]["missing_log_level"] is True
 
 
 def test_page_shows_the_warnings_at_the_top(server: UiServer) -> None:
@@ -210,9 +206,10 @@ def test_rule_files_are_read_again_for_every_page_load(
     rules.write_text(RULES.replace("overheated", "scorched"), encoding="utf-8")
 
     _, _, body = _get(server, f"/{server.key}/")
+    form = json.loads(_get(server, f"/{server.key}/rules")[2])
 
-    assert "<code>scorched</code>" in body
-    assert "overheated" not in body
+    assert '<textarea id="must_show-keywords"' in body
+    assert form["must_show"]["keywords"].startswith("scorched\n")
 
 
 def test_mistake_in_a_rule_file_is_shown_and_the_server_keeps_running(
@@ -529,6 +526,6 @@ def test_report_cannot_be_saved_while_an_analysis_runs(
 def test_rule_values_have_the_colours_of_their_matches(server: UiServer) -> None:
     body = _get(server, f"/{server.key}/")[2]
 
-    assert '<mark class="badge must-show"><code>overheated</code></mark>' in body
+    assert '<mark class="badge must-show"><code>must_show</code></mark>' in body
     assert '<span class="badge"><code>DEBUG</code></span>' in body
     assert '<div class="bar"><h1>Logiosa</h1></div>' in body

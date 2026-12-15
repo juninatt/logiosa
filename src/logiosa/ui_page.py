@@ -11,6 +11,13 @@ of ``lo scan``; a change analyses again, and a clock time that cannot be
 used is marked at its field. Save report downloads the report shown, as the
 file ``lo scan --html`` writes; it cannot be used while an analysis runs.
 
+The rules that can be changed stand in fields under Rules, filled from
+``GET rules``. A change marks the fields as not saved; Save rules sends
+them, shows each mistake at its field, lists the changes that can make a
+log entry stop being a critical finding for the user to confirm, and says
+when the file has changed on disk. Undo changes sets the fields back to
+the rules last read.
+
 Warnings, incomplete input, a mistake in a rule file and the files that
 could not be added stand in a red box at the top that cannot be closed or
 folded away; the files not added stay there until the next files are
@@ -20,10 +27,16 @@ HTML.
 
 import html
 from collections.abc import Iterator, Sequence
-from dataclasses import fields
 from pathlib import Path
 
-from logiosa.rules import LOG_FORMAT_FILE, FilteringRules, KeywordList
+from logiosa.rules import (
+    KEYWORD_LISTS,
+    LOG_FORMAT_FILE,
+    STATIC_RULES,
+    FilteringRules,
+    KeywordList,
+)
+from logiosa.rules_form import HISTORY_FOLDER
 from logiosa.web_style import BASE_STYLE
 
 
@@ -88,7 +101,7 @@ def alerts(
 
 
 def _rules(rules_path: Path, rules: FilteringRules | None) -> Iterator[str]:
-    yield "<section>"
+    yield '<section id="rules">'
     yield "<h2>Rules</h2>"
     yield "<dl>"
     yield f"<dt>Filter lists</dt><dd>{html.escape(str(rules_path))}</dd>"
@@ -96,39 +109,17 @@ def _rules(rules_path: Path, rules: FilteringRules | None) -> Iterator[str]:
     yield f"<dt>Log format</dt><dd>{html.escape(str(log_format))}</dd>"
     yield "</dl>"
     if rules is not None:
+        yield from _rule_fields(rules)
+        rule = rules.effective_level
+        level = f"{rule.opening}…{rule.closing} after {rule.after!r}"
+        yield "<h3>Log format</h3>"
         yield "<table>"
         yield (
             "<tr><th>List</th><th>case_sensitive</th><th>match_part_of_words</th>"
             "<th>Values</th></tr>"
         )
-        for keyword_list in (rules.must_show, rules.show, rules.ignore):
-            yield _keyword_row(keyword_list)
-        for name, values in (
-            ("accepted_log_levels", rules.accepted_log_levels),
-            ("show_log_levels", rules.show_log_levels),
-        ):
-            yield _row(name, "always", "never", values, _BADGE.get(name))
         yield _keyword_row(rules.end_of_file_keywords)
         yield "</table>"
-        yield "<h3>Static rules</h3>"
-        yield "<ul>"
-        for flag in fields(rules.critical):
-            critical = getattr(rules.critical, flag.name)
-            group = "critical finding" if critical else "static finding"
-            badge = "critical" if critical else "static"
-            limit = (
-                f" (max_lines {rules.max_entry_lines})"
-                if flag.name == "long_log_entry"
-                else ""
-            )
-            yield (
-                f"<li><code>{flag.name}</code>{limit}: "
-                f'<span class="group-badge {badge}">{group}</span></li>'
-            )
-        yield "</ul>"
-        rule = rules.effective_level
-        level = f"{rule.opening}…{rule.closing} after {rule.after!r}"
-        yield "<h3>Log format</h3>"
         yield "<ul>"
         yield f"<li>Effective log level: <code>{html.escape(level)}</code></li>"
         yield f"<li>Timestamp: word {rules.timestamp.word}</li>"
@@ -139,10 +130,89 @@ def _rules(rules_path: Path, rules: FilteringRules | None) -> Iterator[str]:
             yield f"<li>Log entry start: <code>{pattern}</code></li>"
         yield "</ul>"
     yield (
-        "<p>Change the rules in a text editor; they are read again at the next "
-        "analysis and when this page is reloaded.</p>"
+        "<p>Save rules writes the fields to the filter lists file and keeps a "
+        f"copy of the file as it was in <code>{HISTORY_FOLDER}/</code> next to "
+        "it. accepted_log_levels and the log format are changed in a text "
+        "editor; they are read again at the next analysis and when this page "
+        "is reloaded.</p>"
     )
     yield "</section>"
+
+
+def _rule_fields(rules: FilteringRules) -> Iterator[str]:
+    """Yield the fields of the rules that can be changed on the page."""
+    yield "<h3>Filter lists</h3>"
+    yield (
+        '<p class="hint">One entry per line. The keywords of a group are '
+        "separated by commas; a keyword with a comma is written in double "
+        'quotes, such as <code>"retry, giving up"</code>.</p>'
+    )
+    yield "<table>"
+    yield (
+        "<tr><th>List</th><th>case_sensitive</th><th>match_part_of_words</th>"
+        "<th>Keywords</th></tr>"
+    )
+    for name in KEYWORD_LISTS:
+        yield (
+            f'<tr><td><mark class="badge {_BADGE[name]}"><code>{name}</code>'
+            "</mark></td>"
+            f'<td><input type="checkbox" id="{name}-case-sensitive" '
+            f'aria-label="{name} case_sensitive"></td>'
+            f'<td><input type="checkbox" id="{name}-match-part-of-words" '
+            f'aria-label="{name} match_part_of_words"></td>'
+            f'<td><textarea id="{name}-keywords" rows="4" spellcheck="false" '
+            f'aria-label="{name} keywords"></textarea>'
+            f'<p id="{name}-error" class="field-error" hidden></p></td></tr>'
+        )
+    yield _row(
+        "accepted_log_levels", "always", "never", rules.accepted_log_levels, None
+    )
+    boxes = " ".join(
+        f'<label><input type="checkbox" id="show-log-level-{html.escape(level)}" '
+        f'data-level="{html.escape(level)}"> <code>{html.escape(level)}</code>'
+        "</label>"
+        for level in rules.accepted_log_levels
+    )
+    yield (
+        '<tr><td><mark class="badge show-log-levels"><code>show_log_levels'
+        "</code></mark></td><td>always</td><td>never</td>"
+        f'<td id="show-log-levels">{boxes}'
+        '<p id="show_log_levels-error" class="field-error" hidden></p></td></tr>'
+    )
+    yield "</table>"
+    yield "<h3>Static rules</h3>"
+    yield '<p class="hint">A static rule with critical set presents its log lines '
+    yield "as critical findings, otherwise as static findings. Both are always "
+    yield "shown.</p>"
+    yield '<ul class="static-rules">'
+    for rule in STATIC_RULES:
+        limit = (
+            ' <label>max_lines <input type="number" id="max-lines" min="1" '
+            'step="1" size="6"></label>'
+            '<span id="max_lines-error" class="field-error" hidden></span>'
+            if rule == "long_log_entry"
+            else ""
+        )
+        yield (
+            f'<li><label><input type="checkbox" id="critical-{rule}"> '
+            f"<code>{rule}</code> critical</label>{limit}</li>"
+        )
+    yield "</ul>"
+    yield (
+        '<p class="rule-buttons">'
+        '<button type="button" id="save-rules" disabled>Save rules</button> '
+        '<button type="button" id="undo-rules" disabled>Undo changes</button> '
+        '<span id="rules-status"></span></p>'
+    )
+    yield '<div id="rules-message" class="alert" hidden><p></p>'
+    yield '<button type="button" id="reload-rules">Load the rules again</button>'
+    yield "</div>"
+    yield '<div id="confirm" class="alert" hidden>'
+    yield "<h3>These changes can make log entries stop being critical findings</h3>"
+    yield '<ul id="confirm-list"></ul>'
+    yield '<button type="button" id="confirm-save">Save anyway</button> '
+    yield '<button type="button" id="confirm-cancel">Cancel</button>'
+    yield "</div>"
 
 
 def _keyword_row(keyword_list: KeywordList) -> str:
@@ -257,6 +327,18 @@ mark.badge { border-color: transparent; }
 }
 .group-badge.critical { background: var(--critical); }
 .group-badge.static { background: var(--static); }
+textarea {
+  width: 100%; box-sizing: border-box; font-family: var(--mono, monospace);
+  font-size: 0.9rem; padding: 4px 6px; border: 1px solid var(--line);
+  border-radius: 4px;
+}
+textarea.invalid { border: 2px solid var(--alert); }
+.hint { color: var(--muted); font-size: 0.9rem; }
+.static-rules { list-style: none; padding: 0; }
+.static-rules li { padding: 3px 0; }
+#rules-status { color: var(--muted); margin-left: 0.5rem; }
+#rules-status.unsaved { color: var(--alert); font-weight: 600; }
+#rules .alert h3 { margin-top: 0; }
 """
 )
 
@@ -489,6 +571,154 @@ _SCRIPT = """
     picker.value = "";
     if (files.length) await upload(files);
   });
+  const rules = document.getElementById("rules");
+  const lists = ["must_show", "show", "ignore"];
+  const saveRules = document.getElementById("save-rules");
+  const undoRules = document.getElementById("undo-rules");
+  const rulesStatus = document.getElementById("rules-status");
+  const rulesMessage = document.getElementById("rules-message");
+  const confirmBox = document.getElementById("confirm");
+  const confirmList = document.getElementById("confirm-list");
+  const maxLines = document.getElementById("max-lines");
+  const fieldOf = (id) => document.getElementById(id);
+  let savedRules = null;
+
+  function readFields() {
+    const form = { critical: {} };
+    for (const name of lists) {
+      form[name] = {
+        case_sensitive: fieldOf(`${name}-case-sensitive`).checked,
+        match_part_of_words: fieldOf(`${name}-match-part-of-words`).checked,
+        keywords: fieldOf(`${name}-keywords`).value,
+      };
+    }
+    form.show_log_levels = Array.from(
+      document.querySelectorAll("#show-log-levels input[data-level]"))
+      .filter((box) => box.checked).map((box) => box.dataset.level);
+    for (const rule of Object.keys(savedRules.critical)) {
+      form.critical[rule] = fieldOf(`critical-${rule}`).checked;
+    }
+    const limit = Number.parseInt(maxLines.value, 10);
+    form.max_lines = Number.isNaN(limit) ? 0 : limit;
+    form.version = savedRules.version;
+    return form;
+  }
+
+  function fillFields(form) {
+    for (const name of lists) {
+      fieldOf(`${name}-case-sensitive`).checked = form[name].case_sensitive;
+      fieldOf(`${name}-match-part-of-words`).checked =
+        form[name].match_part_of_words;
+      fieldOf(`${name}-keywords`).value = form[name].keywords;
+    }
+    for (const box of document.querySelectorAll(
+      "#show-log-levels input[data-level]")) {
+      box.checked = form.show_log_levels.includes(box.dataset.level);
+    }
+    for (const [rule, critical] of Object.entries(form.critical)) {
+      fieldOf(`critical-${rule}`).checked = critical;
+    }
+    maxLines.value = String(form.max_lines);
+  }
+
+  function canonical(value) {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (value === null || typeof value !== "object") return value;
+    return Object.fromEntries(Object.keys(value).sort()
+      .filter((key) => !["version", "accepted_log_levels"].includes(key))
+      .map((key) => [key, canonical(value[key])]));
+  }
+
+  function same(a, b) {
+    return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+  }
+
+  function showMistakes(mistakes) {
+    for (const name of [...lists, "show_log_levels", "max_lines"]) {
+      const error = fieldOf(`${name}-error`);
+      const found = mistakes[name] || [];
+      error.hidden = !found.length;
+      error.textContent = found.join(" ");
+      const field = name === "max_lines" ? maxLines
+        : lists.includes(name) ? fieldOf(`${name}-keywords`) : null;
+      if (field) field.classList.toggle("invalid", found.length > 0);
+    }
+  }
+
+  function showRulesMessage(message, reload) {
+    rulesMessage.hidden = message === null;
+    rulesMessage.querySelector("p").textContent = message || "";
+    fieldOf("reload-rules").hidden = !reload;
+  }
+
+  function markChanges(note) {
+    const changed = savedRules !== null && !same(readFields(), savedRules);
+    saveRules.disabled = !changed;
+    undoRules.disabled = !changed;
+    rulesStatus.classList.toggle("unsaved", changed);
+    rulesStatus.textContent = changed ? "Changes not saved" : (note || "");
+  }
+
+  async function loadRules(note) {
+    const response = await fetch("rules");
+    const answer = await response.json();
+    confirmBox.hidden = true;
+    showMistakes({});
+    if (!response.ok) {
+      savedRules = null;
+      showRulesMessage(answer.message, true);
+      markChanges();
+      return;
+    }
+    savedRules = answer;
+    fillFields(answer);
+    showRulesMessage(null, false);
+    markChanges(note);
+  }
+
+  async function sendRules(confirmed) {
+    confirmBox.hidden = true;
+    saveRules.disabled = true;
+    const body = JSON.stringify({ ...readFields(), confirmed });
+    const response = await fetch("rules", { method: "POST", body });
+    const answer = await response.json();
+    showMistakes(answer.mistakes || {});
+    if (answer.saved) {
+      await loadRules(`Saved; the file as it was is kept as ${answer.copy}`);
+      await poll();
+    } else if (answer.confirm) {
+      confirmList.replaceChildren(...answer.confirm.map((change) => {
+        const li = document.createElement("li");
+        li.textContent = change;
+        return li;
+      }));
+      confirmBox.hidden = false;
+      markChanges();
+    } else if (answer.mistakes) {
+      markChanges();
+    } else {
+      showRulesMessage(answer.message, Boolean(answer.changed));
+      markChanges();
+    }
+  }
+
+  if (saveRules) {
+    rules.addEventListener("input", () => markChanges());
+    rules.addEventListener("change", () => markChanges());
+    saveRules.addEventListener("click", () => sendRules(false));
+    undoRules.addEventListener("click", () => {
+      fillFields(savedRules);
+      showMistakes({});
+      confirmBox.hidden = true;
+      markChanges();
+    });
+    fieldOf("confirm-save").addEventListener("click", () => sendRules(true));
+    fieldOf("confirm-cancel").addEventListener("click", () => {
+      confirmBox.hidden = true;
+    });
+    fieldOf("reload-rules").addEventListener("click", () => loadRules());
+    loadRules();
+  }
   poll();
 })();
 """

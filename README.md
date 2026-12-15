@@ -139,8 +139,17 @@ the top of the page. The fields From and To set a time period, as `--from`
 and `--to` do, and Save report downloads the report shown as a file. The
 page is served only to your own computer, behind a random key in its
 address, and the copies of the dropped files are removed when you stop it
-with Ctrl+C. Change the rules in a text editor; they are read again at
-every analysis.
+with Ctrl+C.
+
+The keyword lists, `show_log_levels`, the `critical` flags and
+`max_lines` can be changed in the fields under Rules. Save rules writes
+them to `filtering_rules.yaml`, keeps its comments, and analyses the log
+files again; a copy of the file as it was is kept in `rules_history/` next
+to it. A change that can make a log entry stop being a critical finding,
+such as a keyword removed from `must_show`, is listed and saved only when
+you confirm it, and nothing is saved when the file has changed on disk
+since the page read it. `accepted_log_levels` and `log_format.yaml` are
+changed in a text editor; they are read again at every analysis.
 
 ## Development
 
