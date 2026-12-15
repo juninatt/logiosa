@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Log entries: the `entry_start` rule in `log_format.yaml` marks where a log
+  entry begins, and the log lines after it, such as a stack trace, belong
+  to it. Each log entry is decided and shown as a whole, with its place as
+  a range such as `a.log:8-11`.
+- The static rule `long_log_entry` finds a log entry with more log lines
+  than its `max_lines` limit in `filtering_rules.yaml`, 200 when it is
+  missing.
+- The HTML report can collapse a log entry to its first log line and the
+  log lines with a match; every log entry is expanded when the report
+  opens, and the search expands a log entry to show a hit.
+
+### Changed
+
+- The summary states the log lines and the log entries read, and the count
+  outside the time period counts log entries.
+- Each group and the summary state the flagged log entries, the log entries
+  with at least one match, and their matches; each shown log entry states
+  its number of matches, and each value matched more than once its count.
+
 ## [1.0.0] - 2026-12-14
 
 ### Added

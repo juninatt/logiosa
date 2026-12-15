@@ -1,12 +1,21 @@
-"""Deciding which log lines are shown.
+"""Deciding which log entries are shown.
+
+A log entry is its first log line and any continuation lines. Its effective
+log level and its timestamp are read from its first log line, and only the
+first log line is checked for a missing log level, an invalid log level
+and an invalid timestamp. The keyword lists, the log request and embedded
+log levels are searched in every log line of the log entry, and every log
+line is checked for signs of an interrupted log line. Below, "log line"
+stands for the whole log entry where that is what is decided.
 
 A log line is shown when any of these holds:
 
 - the ``must_show`` list matches it (a critical finding);
 - a static rule finds it: it has no accepted effective log level, it holds
-  an embedded log level, its timestamp is missing or cannot be read, or it
-  was interrupted (a static finding, or a critical finding when the rule's
-  ``critical`` flag is set);
+  an embedded log level, its timestamp is missing or cannot be read, it
+  was interrupted, or it has more log lines than the limit of
+  ``long_log_entry`` (a static finding, or a critical finding when the
+  rule's ``critical`` flag is set);
 - the ``show_log_levels`` list selects its effective log level;
 - the ``show`` list matches it and the ``ignore`` list does not (a finding).
 
@@ -14,7 +23,7 @@ Nothing else hides a log line, so critical findings and static findings are
 always shown (D-015). When the ``ignore`` list matches a log line that is
 shown anyway, the decision keeps the ``ignore`` keywords as conflicts.
 
-Keywords match anywhere on the log line except in a found effective log
+Keywords match anywhere in the log entry except in a found effective log
 level, such as ``[INFO]``; a broken effective log level is searched like the
 rest of the log line. Each keyword list decides letter case with
 ``case_sensitive`` and matching part of a word with ``match_part_of_words``;
@@ -22,8 +31,11 @@ without it a keyword matches whole words only.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
+from logiosa.entries import SEPARATOR
+from logiosa.io import LogLine
 from logiosa.levels import LogLevelFinder, LogLevels
 from logiosa.rules import FilteringRules, KeywordList
 from logiosa.timestamps import Timestamp, TimestampReader
@@ -31,7 +43,11 @@ from logiosa.timestamps import Timestamp, TimestampReader
 _WORD_CHARACTER = re.compile(r"\w")
 
 Span = tuple[int, int]
-"""Start and end positions of a piece of a log line."""
+"""Start and end positions of a piece of the text of a log entry.
+
+The text of a log entry is its log lines joined by ``SEPARATOR``, so for a
+log entry of one log line it is a position on that log line.
+"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,14 +64,24 @@ class Match:
             ``second timestamp``. None for ``missing_log_level`` when
             nothing stands there, and for ``invalid_timestamp`` when the log
             line has no such word.
-        spans: Where on the log line the value stands, for colouring the
-            HTML report. Empty when the match has nothing to colour, such
+        spans: Where in the text of the log entry the value stands, for
+            colouring the HTML report. Empty when the match has nothing to colour, such
             as ``missing_log_level`` or ``broken bytes``. Not compared.
     """
 
     source: str
     value: str | None
     spans: tuple[Span, ...] = field(default=(), compare=False)
+
+    @property
+    def count(self) -> int:
+        """How many matches this is: one for each place it stands.
+
+        The same keyword three times in a log entry is three matches. A
+        match with nothing to colour, such as ``missing_log_level`` or
+        ``broken bytes``, is one match.
+        """
+        return max(1, len(self.spans))
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +112,11 @@ class Decision:
     log_request: bool = False
 
     @property
+    def match_count(self) -> int:
+        """How many matches the log entry holds, ``ignore`` not counted."""
+        return sum(match.count for match in self.matches)
+
+    @property
     def conflicts(self) -> tuple[Match, ...]:
         """The ``ignore`` keywords that would have hidden a shown log line."""
         return self.ignored if self.shown else ()
@@ -111,11 +142,12 @@ class LogLineFilter:
         self._log_request = _KeywordMatcher(rules.log_request)
         self._show_log_levels = frozenset(rules.show_log_levels)
         self._critical = rules.critical
+        self._max_entry_lines = rules.max_entry_lines
 
     def decide(
         self, text: str, *, broken_bytes: bool = False, line_ending: bool = True
     ) -> Decision:
-        """Decide whether one log line is shown.
+        """Decide whether a log entry of one log line is shown.
 
         Args:
             text: The log line without its line ending.
@@ -128,13 +160,51 @@ class LogLineFilter:
             Whether the log line is shown, whether it is a critical finding,
             and every list and static rule that matched it.
         """
+        line = LogLine(text, "", 1, broken_bytes=broken_bytes, line_ending=line_ending)
+        return self.decide_entry((line,))
+
+    def decide_entry(self, lines: Sequence[LogLine]) -> Decision:
+        """Decide whether a log entry is shown.
+
+        Args:
+            lines: The log lines of the log entry: its first log line and
+                any continuation lines. Never empty.
+
+        Returns:
+            Whether the log entry is shown, whether it is a critical
+            finding, and every list and static rule that matched it. Every
+            position is in the log lines joined by ``SEPARATOR``.
+        """
+        text = lines[0].text
         levels = self._finder.find(text)
         timestamp = self._timestamps.read(text)
         if levels.level_span is None:
-            parts: tuple[tuple[int, str], ...] = ((0, text),)
+            parts: list[tuple[int, str]] = [(0, text)]
         else:
             start, end = levels.level_span
-            parts = ((0, text[:start]), (end, text[end:]))
+            parts = [(0, text[:start]), (end, text[end:])]
+        second_spans = list(_spans(timestamp.second_span))
+        embedded_values = list(levels.embedded_log_levels)
+        embedded_spans = list(levels.embedded_spans)
+        offset = len(text) + len(SEPARATOR)
+        for line in lines[1:]:
+            parts.append((offset, line.text))
+            values, spans = self._finder.find_embedded(line.text)
+            embedded_values += values
+            embedded_spans += [(offset + a, offset + b) for a, b in spans]
+            if timestamp.word is not None and timestamp.time is not None:
+                found = self._timestamps.find_same_form(timestamp.word, line.text)
+                if found is not None:
+                    second_spans.append((offset + found[0], offset + found[1]))
+            offset += len(line.text) + len(SEPARATOR)
+        if len(lines) > 1:
+            levels = replace(
+                levels,
+                embedded_log_levels=tuple(embedded_values),
+                embedded_spans=tuple(embedded_spans),
+            )
+        broken_bytes = any(line.broken_bytes for line in lines)
+        line_ending = lines[-1].line_ending
 
         must_show = self._must_show.matches(parts)
         show = self._show.matches(parts)
@@ -177,11 +247,7 @@ class LogLineFilter:
         signs = [
             Match("interrupted_log_line", sign, spans)
             for sign, found, spans in (
-                (
-                    "second timestamp",
-                    timestamp.second_timestamp,
-                    _spans(timestamp.second_span),
-                ),
+                ("second timestamp", bool(second_spans), tuple(second_spans)),
                 ("broken bytes", broken_bytes, ()),
                 ("no line ending", not line_ending, ()),
             )
@@ -190,12 +256,22 @@ class LogLineFilter:
         if signs:
             matches += signs
             critical = critical or self._critical.interrupted_log_line
+        long_entry = len(lines) > self._max_entry_lines
+        if long_entry:
+            matches.append(
+                Match(
+                    "long_log_entry",
+                    f"{len(lines)} log lines, more than {self._max_entry_lines}",
+                )
+            )
+            critical = critical or self._critical.long_log_entry
 
         static = (
             levels.has_no_log_level
             or levels.has_embedded_log_level
             or timestamp.is_invalid
             or bool(signs)
+            or long_entry
         )
         shown = critical or static or selected or (bool(show) and not ignore)
         return Decision(
@@ -205,15 +281,17 @@ class LogLineFilter:
             ignored=tuple(Match("ignore", *found) for found in ignore),
             levels=levels,
             timestamp=timestamp,
-            log_request=bool(self._log_request.matches(((0, text),))),
+            log_request=bool(
+                self._log_request.matches(tuple((0, line.text) for line in lines))
+            ),
         )
 
     def lacking_end(self, decision: Decision, missing: str) -> Decision:
         """Add the static rule ``missing_end_of_file`` to a decision.
 
         Args:
-            decision: The decision for the last log line of a log file that
-                lacks its end.
+            decision: The decision for the last log entry of a log file
+                that lacks its end.
             missing: What the log file lacks, for the report.
 
         Returns:
@@ -254,7 +332,7 @@ class _KeywordMatcher:
         )
 
     def matches(
-        self, parts: tuple[tuple[int, str], ...]
+        self, parts: Sequence[tuple[int, str]]
     ) -> tuple[tuple[str, tuple[Span, ...]], ...]:
         """Return every keyword that matches the parts of a log line, and where.
 

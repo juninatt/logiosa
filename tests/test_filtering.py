@@ -24,6 +24,7 @@ RULES = FilteringRules(
         invalid_timestamp=False,
         interrupted_log_line=True,
         missing_end_of_file=True,
+        long_log_entry=True,
     ),
     effective_level=EffectiveLevelRule(": ", "[", "]"),
     timestamp=TimestampRule(1),

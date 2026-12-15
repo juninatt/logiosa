@@ -29,8 +29,10 @@ colours of the matches](images/lo-ui-report.jpg)
   always applied, and every run writes a summary of them to
   `static_rules.yaml`. They find log lines with a missing or an invalid log
   level, log lines with an embedded log level, log lines without a readable
-  timestamp, interrupted log lines, log files that lack their end, and
-  input that could not be read to the end, which is always written first.
+  timestamp, interrupted log lines, log files that lack their end, log
+  entries longer than a limit, such as a stack trace that never ends
+  because `entry_start` no longer matches, and input that could not be
+  read to the end, which is always written first.
   For the others, a `critical` flag per rule decides whether they are
   presented as critical findings or static findings; both are always
   shown. If a filter list or flag would have hidden a critical finding or a
@@ -60,8 +62,11 @@ Both install the command `logiosa` and its short alias `lo`.
 Put a `filtering_rules.yaml` with your filter lists in the folder you run
 the command in, or name it with `--rules`. Next to it, `log_format.yaml`
 describes how your log files are written: where the log level and the
-timestamp stand, and which words recognise the log request that ends the
-log file of the day the logs were fetched.
+timestamp stand, how the first log line of a log entry begins, and which
+words recognise the log request that ends the log file of the day the logs
+were fetched. Log lines that do not match `entry_start`, such as the lines
+of a stack trace, belong to the log entry before them, and the log entry is
+decided and shown as a whole.
 
 ```
 effective_level:
@@ -69,6 +74,8 @@ effective_level:
   brackets: "[]"
 timestamp:
   word: 1
+entry_start:
+  pattern: '\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d'
 log_request:
   case_sensitive: true
   keywords: [logs-fetched]
@@ -106,12 +113,16 @@ warnings, the summary and where the report was written.
 
 The output starts with any input that could not be read to the end, the
 warnings about `filtering_rules.yaml` and any skipped duplicate files. Then
-come the shown log lines in four groups: critical findings, static
-findings, findings, and log lines selected only by `show_log_levels`. Each
-log line shows its file and line number, what matched it and any conflict
-with `ignore`. Every run also writes `static_rules.yaml` next to
-`filtering_rules.yaml`. With a time period, the summary also counts the
-critical findings, static findings and other log lines outside it.
+come the shown log entries in four groups: critical findings, static
+findings, findings, and log entries selected only by `show_log_levels`.
+Each log entry shows its file and line numbers, what matched it, its
+number of matches and any conflict with `ignore`. Each group and the
+summary state the flagged log entries, the log entries with a match, and
+their matches: the same keyword three times in a stack trace is one
+flagged log entry with three matches. Every run also writes
+`static_rules.yaml` next to `filtering_rules.yaml`. With a time period,
+the summary also counts the critical findings, static findings and other
+log entries outside it.
 
 To use the browser instead, start:
 

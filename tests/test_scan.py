@@ -31,6 +31,7 @@ static_rules:
   invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
   missing_end_of_file: {critical: true}
+  long_log_entry: {critical: true}
 """
 
 LOG_FORMAT = """\
@@ -39,6 +40,9 @@ effective_level:
   brackets: "[]"
 timestamp:
   word: 1
+# Every log line is a log entry of its own.
+entry_start:
+  pattern: '^'
 
 # Recognises the log request. Change only if the log format changes.
 log_request:
@@ -80,27 +84,35 @@ def test_writes_the_groups_in_order_with_matches_and_conflicts(folder: Path) -> 
         "Warnings (1)",
         "  show: case_sensitive is missing; the list is case-sensitive",
         "",
-        "Critical findings (2)",
+        "Critical findings (2 flagged log entries, 2 matches)",
         "  a.log:2  2026-01-01T08:00:02 quillon: [INFO] TimeOut in bramble",
         "    matched: must_show TimeOut",
+        "    matches: 1",
         "    conflict: ignore bramble",
         "  a.log:6  2026-01-01T08:00:06 quillon: [NOTICE] ready",
         "    matched: invalid_log_level NOTICE",
+        "    matches: 1",
         "",
-        "Static findings (1)",
+        "Static findings (1 flagged log entry, 1 match)",
         "  a.log:3  2026-01-01T08:00:03 quillon: [INFO] retry after error",
         "    matched: embedded_log_level error",
+        "    matches: 1",
         "",
-        "Findings (1)",
+        "Findings (1 flagged log entry, 1 match)",
         "  a.log:4  2026-01-01T08:00:04 quillon: [DEBUG] timeout",
         "    matched: show timeout",
+        "    matches: 1",
         "",
-        "Selected by show_log_levels (1)",
+        "Selected by show_log_levels (1 flagged log entry, 1 match)",
         "  a.log:5  2026-01-01T08:00:05 quillon: [WARN] disk at 91 %",
         "    matched: show_log_levels WARN",
+        "    matches: 1",
         "",
-        "Read 8 log lines from 1 file: 2 critical findings, 1 static finding, "
-        "1 finding, 1 selected by show_log_levels.",
+        "Read 8 log lines in 8 log entries from 1 file: "
+        "Critical findings: 2 flagged log entries, 2 matches; "
+        "Static findings: 1 flagged log entry, 1 match; "
+        "Findings: 1 flagged log entry, 1 match; "
+        "Selected by show_log_levels: 1 flagged log entry, 1 match.",
     ]
 
 
@@ -111,7 +123,10 @@ def test_empty_groups_are_written_as_none(folder: Path) -> None:
 
     lines = _scan("a.log")
 
-    assert lines[3:5] == ["Critical findings (0)", "  none"]
+    assert lines[3:5] == [
+        "Critical findings (0 flagged log entries, 0 matches)",
+        "  none",
+    ]
 
 
 def test_incomplete_input_comes_before_everything_else(folder: Path) -> None:
@@ -150,7 +165,7 @@ def test_rules_option_names_another_file(
 
     lines = _scan("a.log", "--rules", str(rules))
 
-    assert "Selected by show_log_levels (0)" in lines
+    assert "Selected by show_log_levels (0 flagged log entries, 0 matches)" in lines
     assert (other / "static_rules.yaml").is_file()
 
 
@@ -209,6 +224,7 @@ def test_writes_static_rules_yaml_next_to_filtering_rules(folder: Path) -> None:
         "invalid_timestamp",
         "interrupted_log_line",
         "missing_end_of_file",
+        "long_log_entry",
         "incomplete_input",
     ]
     assert summary["embedded_log_level"]["critical"] is False
@@ -265,10 +281,13 @@ def test_time_period_reads_only_the_log_lines_inside_it(folder: Path) -> None:
     shown = [line for line in lines if line.startswith("  a.log:")]
     assert [line.split()[0] for line in shown] == ["a.log:3", "a.log:4", "a.log:5"]
     assert lines[-2:] == [
-        "Read 8 log lines from 1 file: 0 critical findings, 1 static finding, "
-        "1 finding, 1 selected by show_log_levels.",
+        "Read 8 log lines in 8 log entries from 1 file: "
+        "Critical findings: 0 flagged log entries, 0 matches; "
+        "Static findings: 1 flagged log entry, 1 match; "
+        "Findings: 1 flagged log entry, 1 match; "
+        "Selected by show_log_levels: 1 flagged log entry, 1 match.",
         "Outside the time period --from 08:00:03 --to 08:00:05: 2 critical "
-        "findings, 0 static findings, 3 other log lines.",
+        "findings, 0 static findings, 3 other log entries.",
     ]
 
 
@@ -312,7 +331,9 @@ def test_log_file_that_lacks_its_end_is_found_on_its_last_log_line(
         "    matched: missing_end_of_file no log request and before 23:55"
     )
     assert (
-        lines.index("Critical findings (3)") < last < lines.index("Static findings (1)")
+        lines.index("Critical findings (3 flagged log entries, 3 matches)")
+        < last
+        < lines.index("Static findings (1 flagged log entry, 1 match)")
     )
 
 
@@ -327,7 +348,7 @@ def test_log_file_that_lacks_its_end_is_shown_whatever_the_time_period(
 
     assert "  a.log:8  2026-01-01T08:00:08 quillon: [INFO] ready" in lines
     assert lines[-1].endswith(
-        ": 2 critical findings, 1 static finding, 3 other log lines."
+        ": 2 critical findings, 1 static finding, 3 other log entries."
     )
 
 
@@ -343,4 +364,4 @@ def test_progress_is_reported_and_copies_are_shown_by_their_names(
 
     assert seen == [10_000, 12_000]
     assert result.files == [Path("a.log")]
-    assert {item.line.source for item in result.shown} == {"a.log"}
+    assert {item.entry.source for item in result.shown} == {"a.log"}

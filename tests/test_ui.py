@@ -35,6 +35,7 @@ static_rules:
   invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
   missing_end_of_file: {critical: true}
+  long_log_entry: {critical: true}
 """
 
 LOG_FORMAT = """\
@@ -43,6 +44,9 @@ effective_level:
   brackets: "[]"
 timestamp:
   word: 1
+# Every log line is a log entry of its own.
+entry_start:
+  pattern: '^'
 log_request:
   case_sensitive: true
   keywords: [fetched]
@@ -309,8 +313,11 @@ def test_dropped_file_is_analysed_and_the_report_is_served(server: UiServer) -> 
     assert state["report"] == 1
     assert state["lines_read"] == 3
     assert state["summary"] == [
-        "Read 3 log lines from 1 file: 1 critical finding, 0 static findings, "
-        "0 findings, 0 selected by show_log_levels."
+        "Read 3 log lines in 3 log entries from 1 file: "
+        "Critical findings: 1 flagged log entry, 1 match; "
+        "Static findings: 0 flagged log entries, 0 matches; "
+        "Findings: 0 flagged log entries, 0 matches; "
+        "Selected by show_log_levels: 0 flagged log entries, 0 matches."
     ]
     assert "sensor <mark" in page
     assert 'a.log:2"' in page
@@ -388,8 +395,8 @@ def test_rule_files_are_read_again_for_every_analysis(
     analyse(server)
     again = report(server)
 
-    assert "<h3>must_show: overheated (1)</h3>" in page
-    assert "<h3>must_show: ready (1)</h3>" in again
+    assert "<h3>must_show: overheated (1 log entry, 1 match)</h3>" in page
+    assert "<h3>must_show: ready (1 log entry, 1 match)</h3>" in again
 
 
 def test_mistake_in_a_rule_file_stops_the_analysis_and_is_stated(
@@ -432,10 +439,13 @@ def test_time_period_reads_only_the_log_lines_inside_it(server: UiServer) -> Non
     assert state["period"] == {"from": "08:00:02", "to": "", "error": None}
     assert state["report"] == 2
     assert state["summary"] == [
-        "Read 3 log lines from 1 file: 1 critical finding, 0 static findings, "
-        "0 findings, 0 selected by show_log_levels.",
+        "Read 3 log lines in 3 log entries from 1 file: "
+        "Critical findings: 1 flagged log entry, 1 match; "
+        "Static findings: 0 flagged log entries, 0 matches; "
+        "Findings: 0 flagged log entries, 0 matches; "
+        "Selected by show_log_levels: 0 flagged log entries, 0 matches.",
         "Outside the time period --from 08:00:02: 0 critical findings, "
-        "0 static findings, 1 other log line.",
+        "0 static findings, 1 other log entry.",
     ]
     assert "<dt>Time period</dt><dd>--from 08:00:02</dd>" in report(server)
 

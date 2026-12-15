@@ -29,6 +29,7 @@ static_rules:
   invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
   missing_end_of_file: {critical: true}
+  long_log_entry: {critical: true}
 """
 
 LOG_FORMAT = """\
@@ -37,6 +38,9 @@ effective_level:
   brackets: "[]"
 timestamp:
   word: 1
+# Every log line is a log entry of its own.
+entry_start:
+  pattern: '^'
 log_request:
   case_sensitive: true
   keywords: [fetched]
@@ -58,8 +62,11 @@ LOG = f"""\
 """
 
 SUMMARY = (
-    "Read 10 log lines from 1 file: 3 critical findings, 2 static findings, "
-    "1 finding, 1 selected by show_log_levels."
+    "Read 10 log lines in 10 log entries from 1 file: "
+    "Critical findings: 3 flagged log entries, 4 matches; "
+    "Static findings: 2 flagged log entries, 4 matches; "
+    "Findings: 1 flagged log entry, 1 match; "
+    "Selected by show_log_levels: 1 flagged log entry, 1 match."
 )
 
 
@@ -130,10 +137,14 @@ def test_report_holds_the_sections_in_the_order_of_the_terminal(folder: Path) ->
     titles = [
         "<h1>Logiosa report</h1>",
         "<h2>Warnings (1)</h2>",
-        '<h2>Critical findings <span class="count">3</span></h2>',
-        '<h2>Static findings <span class="count">2</span></h2>',
-        '<h2>Findings <span class="count">2</span>',
-        '<h2>Selected by show_log_levels <span class="count">2</span>',
+        '<h2>Critical findings <span class="count">3</span>'
+        '<span class="matches">4 matches</span></h2>',
+        '<h2>Static findings <span class="count">2</span>'
+        '<span class="matches">4 matches</span></h2>',
+        '<h2>Findings <span class="count">2</span>'
+        '<span class="matches">4 matches</span>',
+        '<h2>Selected by show_log_levels <span class="count">2</span>'
+        '<span class="matches">4 matches</span>',
         "<h2>Summary</h2>",
     ]
     positions = [page.index(title) for title in titles]
@@ -177,16 +188,29 @@ def test_log_line_stands_under_every_heading_it_matches_across_groups(
     page = _report(folder)
     shown = SCRIPT_LINE.split("<")[0]
 
-    assert "embedded_log_level: error (2)" in _section(page, "Static findings")
-    assert "show: timeout (2)" in _section(page, "Findings")
-    assert "show_log_levels: WARN (2)" in _section(page, "Selected by show_log_levels")
-    assert page.count(f'a.log:8">{shown[:20]}') == 3
+    assert "embedded_log_level: error (2 log entries, 2 matches)" in _section(
+        page, "Static findings"
+    )
+    assert "show: timeout (2 log entries, 2 matches)" in _section(page, "Findings")
+    assert "show_log_levels: WARN (2 log entries, 2 matches)" in _section(
+        page, "Selected by show_log_levels"
+    )
+    entry = (
+        'a.log:8"><span class="fold"></span>'
+        '<span class="match-count" title="3 matches">3</span>'
+    )
+    assert (
+        page.count(f'{entry}<div class="entry-lines"><div class="line">{shown[:20]}')
+        == 3
+    )
 
 
 def test_show_keyword_that_ignore_cancels_gets_no_heading(folder: Path) -> None:
     page = _report(folder)
 
-    assert "must_show: TimeOut (2)" in _section(page, "Critical findings")
+    assert "must_show: TimeOut (2 log entries, 2 matches)" in _section(
+        page, "Critical findings"
+    )
     assert 'a.log:9"' in _section(page, "Critical findings")
     assert 'a.log:9"' not in _section(page, "Findings")
 
@@ -201,10 +225,10 @@ def test_what_matched_is_coloured_and_ignore_is_struck_through(folder: Path) -> 
     )
 
 
-def test_summary_says_each_log_line_is_counted_once(folder: Path) -> None:
+def test_summary_says_each_log_entry_is_counted_once(folder: Path) -> None:
     page = _report(folder)
 
-    assert "counts each log line once" in _section(page, "Summary")
+    assert "counts each log entry once" in _section(page, "Summary")
 
 
 # The header
@@ -270,6 +294,7 @@ def _flags() -> CriticalFlags:
         invalid_timestamp=True,
         interrupted_log_line=True,
         missing_end_of_file=True,
+        long_log_entry=True,
     )
 
 

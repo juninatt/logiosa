@@ -6,16 +6,29 @@ holds the same content as the terminal output, in the same order, after a
 short header: incomplete input, warnings, skipped files, the four groups
 and the summary.
 
-Within each group the log lines stand under a heading for each list or
+Within each group the log entries stand under a heading for each list or
 static rule and value that made them shown, such as ``must_show: TimeOut``.
 A heading stands in the group its list or static rule belongs to, so a log
-line stands in every group and under every heading it matches. A ``show``
+entry stands in every group and under every heading it matches. A ``show``
 keyword that ``ignore`` cancels is not a finding and gets no heading; the
-log line is shown for another reason, under that heading. What matched is
-coloured within the log line; an ``ignore`` keyword is struck through.
+log entry is shown for another reason, under that heading. A log entry is
+shown with every log line of it, and its file and line numbers appear when
+the pointer rests on it. What matched is coloured within the log entry; an
+``ignore`` keyword is struck through.
+
+Each group shows its log entries in a coloured badge and their matches
+beside it; each heading counts its log entries and the matches of its list
+or static rule and value; each log entry shows its own number of matches
+next to its button.
+
+A log entry over several log lines can be collapsed with its button, so
+that only its first log line and the log lines with a match stay shown,
+with a note of how many log lines are hidden. Every log entry is expanded
+when the report opens, and the search expands a log entry to show a hit.
+A log entry whose continuation lines all hold a match gets no button.
 
 Critical findings, static findings, warnings and incomplete input cannot be
-folded away. The search only marks log lines; it hides nothing.
+folded away. The search only marks log entries; it hides nothing.
 """
 
 import html
@@ -27,10 +40,11 @@ from itertools import pairwise
 from pathlib import Path
 
 from logiosa import __version__
+from logiosa.entries import SEPARATOR
 from logiosa.filtering import Decision, Match
 from logiosa.report import summary
 from logiosa.rules import CriticalFlags
-from logiosa.scan import STATIC_RULE_SOURCES, Group, ScanResult, ShownLogLine
+from logiosa.scan import STATIC_RULE_SOURCES, Group, ScanResult, ShownLogEntry
 from logiosa.web_style import BASE_STYLE
 
 _SOURCE_ORDER = (
@@ -43,6 +57,7 @@ _SOURCE_ORDER = (
     "invalid_timestamp",
     "interrupted_log_line",
     "missing_end_of_file",
+    "long_log_entry",
 )
 
 _FOLDABLE = frozenset({Group.FINDINGS, Group.SHOW_LOG_LEVELS})
@@ -56,8 +71,8 @@ _GROUP_CLASS = {
 }
 
 _COUNTED_ONCE = (
-    "The summary counts each log line once, in the first group it belongs "
-    "to; in the groups above a log line stands under every heading it matches."
+    "The summary counts each log entry once, in the first group it belongs "
+    "to; in the groups above a log entry stands under every heading it matches."
 )
 
 
@@ -133,7 +148,7 @@ def heading_group(
     """Return the group a heading for one match stands in.
 
     Args:
-        match: One list or static rule that matched the log line.
+        match: One list or static rule that matched the log entry.
         decision: The decision the match belongs to.
         critical: The ``critical`` flag of each static rule.
 
@@ -155,10 +170,11 @@ _HeadingKey = tuple[str, str | None]
 
 
 def _groups(result: ScanResult, critical: CriticalFlags) -> Iterator[str]:
-    headings: dict[Group, dict[_HeadingKey, list[ShownLogLine]]] = {
+    headings: dict[Group, dict[_HeadingKey, list[ShownLogEntry]]] = {
         group: {} for group in Group
     }
-    lines_in_group: Counter[Group] = Counter()
+    entries_in_group: Counter[Group] = Counter()
+    matches_in_group: Counter[Group] = Counter()
     for item in result.shown:
         groups = set()
         for match in item.decision.matches:
@@ -170,15 +186,25 @@ def _groups(result: ScanResult, critical: CriticalFlags) -> Iterator[str]:
             in_heading = headings[group].setdefault(key, [])
             if not in_heading or in_heading[-1] is not item:
                 in_heading.append(item)
-        lines_in_group.update(groups)
+        entries_in_group.update(groups)
+        for group in groups:
+            matches_in_group[group] += item.decision.match_count
     for group in Group:
-        yield from _group(group, lines_in_group[group], headings[group])
+        yield from _group(
+            group, entries_in_group[group], matches_in_group[group], headings[group]
+        )
 
 
 def _group(
-    group: Group, count: int, headings: dict[_HeadingKey, list[ShownLogLine]]
+    group: Group,
+    count: int,
+    matches: int,
+    headings: dict[_HeadingKey, list[ShownLogEntry]],
 ) -> Iterator[str]:
-    title = f'{html.escape(group.value)} <span class="count">{count}</span>'
+    title = (
+        f'{html.escape(group.value)} <span class="count">{count}</span>'
+        f'<span class="matches">{_plural(matches, "match")}</span>'
+    )
     css_class = f"group {_GROUP_CLASS[group]}"
     if group in _FOLDABLE:
         yield f'<details class="{css_class}" open>'
@@ -194,24 +220,73 @@ def _group(
     ordered = sorted(headings.items(), key=lambda entry: _rank(entry[0][0]))
     for (source, value), items in ordered:
         label = html.escape(_label(source, value))
-        yield f"<h3>{label} ({len(items)})</h3>"
+        entries = _plural(len(items), "log entry")
+        found = sum(
+            match.count
+            for item in items
+            for match in item.decision.matches
+            if (match.source, match.value) == (source, value)
+        )
+        yield f"<h3>{label} ({entries}, {_plural(found, 'match')})</h3>"
         yield '<div class="lines">'
         for item in items:
-            yield _log_line(item)
+            yield _log_entry(item)
         yield "</div>"
     yield "</details>" if group in _FOLDABLE else "</section>"
 
 
-def _log_line(item: ShownLogLine) -> str:
-    line = item.line
-    where = html.escape(f"{line.source}:{line.line_no}")
+def _log_entry(item: ShownLogEntry) -> str:
+    """Return a log entry as HTML, every log line of it on a line of its own.
+
+    A log line with a match stays shown when the log entry is collapsed:
+    one with a coloured match, and one with broken bytes or without a line
+    ending, which the static rule ``interrupted_log_line`` finds without
+    colouring. No mark spans two log lines, so the marked text splits at
+    the separator.
+    """
+    entry = item.entry
+    where = html.escape(entry.place)
+    first, *rest = _marked(entry.text, item.decision).split(SEPARATOR)
+    lines = [f'<div class="line">{first}</div>']
+    hidden = 0
+    for line, marked in zip(entry.lines[1:], rest, strict=True):
+        if "<mark" in marked or line.broken_bytes or not line.line_ending:
+            lines.append(f'<div class="line">{marked}</div>')
+        else:
+            hidden += 1
+            lines.append(f'<div class="line plain">{marked}</div>')
+    if hidden:
+        noun = "log line" if hidden == 1 else "log lines"
+        lines.insert(
+            1, f'<div class="hidden-note">{hidden} {noun} without a match hidden</div>'
+        )
+        button = (
+            '<button type="button" class="fold" aria-expanded="true" '
+            'title="Collapse to the log lines with a match">\u2212</button>'
+        )
+    else:
+        button = '<span class="fold"></span>'
+    count = item.decision.match_count
+    number = (
+        f'<span class="match-count" title="{_plural(count, "match")}">{count}</span>'
+    )
     return (
-        f'<div class="line" title="{where}">{_marked(line.text, item.decision)}</div>'
+        f'<div class="entry" title="{where}">{button}{number}'
+        f'<div class="entry-lines">{"".join(lines)}</div></div>'
     )
 
 
+def _plural(number: int, noun: str) -> str:
+    """Write a number with its noun, such as ``1 match`` or ``3 matches``."""
+    if number == 1:
+        return f"{number} {noun}"
+    if noun.endswith("entry"):
+        return f"{number} {noun[:-1]}ies"
+    return f"{number} {noun}es" if noun.endswith("ch") else f"{number} {noun}s"
+
+
 def _marked(text: str, decision: Decision) -> str:
-    """Return the log line as HTML, with every match coloured."""
+    """Return the text of a log entry as HTML, with every match coloured."""
     marks = [
         (start, min(end, len(text)), _css_class(match.source), match)
         for match in (*decision.matches, *decision.ignored)
@@ -366,6 +441,13 @@ section.group, details.group { border-left-width: 6px; }
   border-radius: 999px; color: #fff; font-size: 0.85rem; text-align: center;
   vertical-align: 0.1em;
 }
+.matches {
+  margin-left: 0.5rem; font-size: 0.95rem; font-weight: normal; color: var(--muted);
+}
+.match-count {
+  flex: none; min-width: 2.2em; padding: 3px 4px 0 0; text-align: right;
+  font-size: 0.75rem; color: var(--muted);
+}
 .critical .count { background: var(--critical); }
 .static .count { background: var(--static); }
 .findings .count { background: var(--findings); }
@@ -376,11 +458,24 @@ details:not([open]) .folded { display: inline; }
 .lines {
   overflow-x: auto; border: 1px solid var(--line); border-radius: 6px;
 }
+.entry { display: flex; align-items: flex-start; }
+.entry:nth-child(odd) { background: var(--stripe); }
+.entry + .entry { border-top: 1px solid var(--line); }
+.entry-lines { flex: 1; }
+.fold {
+  flex: none; width: 1.6rem; margin: 1px 0 0 4px; padding: 0; line-height: 1.2;
+  font-size: 0.9rem;
+}
 .line {
   font-family: ui-monospace, "Cascadia Mono", monospace; font-size: 0.82rem;
-  white-space: pre; padding: 2px 8px;
+  white-space: pre; padding: 2px 8px; min-height: 1.2em;
 }
-.line:nth-child(odd) { background: var(--stripe); }
+.hidden-note {
+  display: none; padding: 0 8px; font-size: 0.8rem; font-style: italic;
+  color: var(--muted);
+}
+.entry.collapsed .line.plain { display: none; }
+.entry.collapsed .hidden-note { display: block; }
 .line.hit { outline: 2px solid #f9a825; outline-offset: -2px; }
 .line.current { background: #fff59d; }
 .none { color: var(--muted); }
@@ -396,6 +491,21 @@ _SCRIPT = """
   const number = (n) => n.toLocaleString("en").replace(/,/g, " ");
   let hits = [];
   let current = -1;
+  function fold(entry, collapsed) {
+    const button = entry.querySelector("button.fold");
+    if (!button) return;
+    entry.classList.toggle("collapsed", collapsed);
+    button.setAttribute("aria-expanded", String(!collapsed));
+    button.textContent = collapsed ? "+" : "\u2212";
+    button.title = collapsed
+      ? "Expand to every log line" : "Collapse to the log lines with a match";
+  }
+  for (const button of document.querySelectorAll("button.fold")) {
+    const entry = button.closest(".entry");
+    button.addEventListener("click", () => {
+      fold(entry, !entry.classList.contains("collapsed"));
+    });
+  }
   function go(step) {
     if (hits.length === 0) return;
     if (current >= 0) hits[current].classList.remove("current");
@@ -403,6 +513,8 @@ _SCRIPT = """
     const line = hits[current];
     const folded = line.closest("details");
     if (folded && !folded.open) folded.open = true;
+    const collapsed = line.closest(".entry.collapsed");
+    if (collapsed) fold(collapsed, false);
     line.classList.add("current");
     line.scrollIntoView({ block: "center" });
   }

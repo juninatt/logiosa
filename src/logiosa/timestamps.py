@@ -9,7 +9,9 @@ a timestamp without one is read as UTC. Every timestamp is turned into UTC.
 A log line whose timestamp is missing or cannot be read is found by the
 static rule ``invalid_timestamp``. A log line that holds a second timestamp
 of the same form after its own was cut off, and the next log line was
-written on after it; the static rule ``interrupted_log_line`` finds it.
+written on after it; the static rule ``interrupted_log_line`` finds it. The
+same holds for a continuation line of a log entry that holds a timestamp of
+the form of its first log line anywhere.
 """
 
 import re
@@ -88,6 +90,24 @@ class TimestampReader:
         second = pattern.search(text, found.end())
         second_span = None if second is None else (second.start() - year, second.end())
         return Timestamp(word, time, found.span(), second_span)
+
+    def find_same_form(self, word: str, text: str) -> tuple[int, int] | None:
+        """Find a timestamp written in the same form as ``word`` on a log line.
+
+        Used for the continuation lines of a log entry: a timestamp of the
+        same form as the one on the first log line, anywhere on a
+        continuation line, means the next log entry was written on into it.
+
+        Args:
+            word: The readable timestamp of the first log line.
+            text: The continuation line without its line ending.
+
+        Returns:
+            Where the first such timestamp stands, or None.
+        """
+        pattern, year = self._form(word)
+        found = pattern.search(text)
+        return None if found is None else (found.start() - year, found.end())
 
     def _form(self, word: str) -> tuple[re.Pattern[str], int]:
         """Return a pattern for timestamps written in the same form as ``word``.

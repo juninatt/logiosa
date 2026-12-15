@@ -52,6 +52,14 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   Zip archives are read too, and byte-identical files are read once
   (`src/logiosa/io.py`). A file that cannot be read to the end is
   incomplete input, a static finding (D-014).
+- **Log entries:** the `entry_start` rule in `log_format.yaml` is a
+  regular expression matched at the start of a log line; a log line it
+  matches begins a log entry and every other log line, such as a line of a
+  stack trace, belongs to the log entry before it. Without it every log
+  line is a log entry of its own, with a warning. Everything below decides
+  whole log entries: log level and timestamp from the first log line,
+  keywords and embedded log levels in every log line (`src/logiosa/entries.py`,
+  D-023).
 - **Log level:** the effective log level, the log line's own log level, stands
   in square brackets directly after the first `: ` on the log line. Only
   the values in the `accepted_log_levels` list, such as ERROR, WARN, INFO
@@ -85,7 +93,8 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   same folder; a missing file stops the run.
   Output order: incomplete input, warnings, skipped files, then the groups
   critical findings, static findings, findings and "selected by
-  show_log_levels", then a summary (`src/logiosa/scan.py`,
+  show_log_levels", then a summary; each group and the summary state the
+  flagged log entries and their matches (`src/logiosa/scan.py`,
   `src/logiosa/report.py`). `static_rules.yaml` is written next to
   `filtering_rules.yaml` on every run (`src/logiosa/static_rules.py`).
   Incomplete input has no `critical` flag: it is always written first.
@@ -126,7 +135,9 @@ Critical findings and static findings are shown **always**.
   line (a second timestamp of the same form later on the log line, broken
   bytes, or a last log line without a line ending, D-018); a log file
   that lacks its end, found on its last log line and shown whatever the
-  time period (D-020); and incomplete input.
+  time period (D-020); a log entry with more log lines than the
+  `max_lines` limit of `long_log_entry`, 200 when it is missing (D-023);
+  and incomplete input.
 - Each static rule except incomplete input has a `critical` flag in
   `filtering_rules.yaml`. When it is missing, the rule is critical and the
   tool warns. Incomplete input is always written first.

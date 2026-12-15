@@ -48,6 +48,7 @@ static_rules:
   invalid_timestamp: {critical: true}
   interrupted_log_line: {critical: true}
   missing_end_of_file: {critical: true}
+  long_log_entry: {critical: true}
 """
 
 LOG_FORMAT = """\
@@ -56,6 +57,9 @@ effective_level:
   brackets: "[]"
 timestamp:
   word: 1
+# Every log line is a log entry of its own.
+entry_start:
+  pattern: '^'
 
 # Recognises the log request. Change only if the log format changes.
 log_request:
@@ -193,6 +197,7 @@ _QUIET = CriticalFlags(
     invalid_timestamp=False,
     interrupted_log_line=False,
     missing_end_of_file=False,
+    long_log_entry=False,
 )
 
 
@@ -430,10 +435,13 @@ def test_lo_ui_time_period_never_hides_a_log_line_without_a_readable_timestamp(
     assert 'a.log:5"' in unfolded
     assert 'a.log:6"' in unfolded
     assert summary == [
-        "Read 8 log lines from 1 file: 0 critical findings, 2 static findings, "
-        "0 findings, 0 selected by show_log_levels.",
+        "Read 8 log lines in 8 log entries from 1 file: "
+        "Critical findings: 0 flagged log entries, 0 matches; "
+        "Static findings: 2 flagged log entries, 2 matches; "
+        "Findings: 0 flagged log entries, 0 matches; "
+        "Selected by show_log_levels: 0 flagged log entries, 0 matches.",
         "Outside the time period --from 23:59:59.999999: 1 critical finding, "
-        "3 static findings, 2 other log lines.",
+        "3 static findings, 2 other log entries.",
     ]
 
 
@@ -444,8 +452,13 @@ def test_html_report_style_never_hides_a_log_line() -> None:
     hiding = [rule for rule in style.splitlines() if "display: none" in rule]
     assert hiding == [
         ".folded { display: none; font-weight: normal; font-size: 0.95rem; "
-        "color: var(--muted); }"
+        "color: var(--muted); }",
+        "  display: none; padding: 0 8px; font-size: 0.8rem; font-style: italic;",
+        ".entry.collapsed .line.plain { display: none; }",
     ]
+    assert style[style.index(hiding[1]) - len(".hidden-note {\n") :].startswith(
+        ".hidden-note {"
+    )
     assert "visibility" not in style
     assert page.index("<h2>Warnings (1)</h2>") < page.index("<h2>Critical findings")
 
@@ -485,7 +498,7 @@ def test_log_line_without_a_readable_timestamp_is_never_outside_the_period(
 
     assert f"  a.log:1  {line}" in output
     assert output[-1].endswith(
-        ": 0 critical findings, 0 static findings, 0 other log lines."
+        ": 0 critical findings, 0 static findings, 0 other log entries."
     )
 
 
@@ -509,7 +522,7 @@ def test_critical_and_static_findings_outside_the_period_are_always_counted(
 
     assert output[-1] == (
         "Outside the time period --from 08:00: 1 critical finding, "
-        "1 static finding, 2 other log lines."
+        "1 static finding, 2 other log entries."
     )
 
 
@@ -535,17 +548,13 @@ def test_neither_ignore_nor_the_time_period_hides_a_log_file_that_lacks_its_end(
     assert result.exit_code == 0, result.output
     output = result.output.splitlines()
     assert f"  a.log:2  {lines[1]}" in output
-    assert "Static findings (1)" in output
+    assert "Static findings (1 flagged log entry, 1 match)" in output
 
 
 # Log entries over several log lines: the whole log entry is always shown
 
 
 _ENTRY_FIXTURES = Path(__file__).parent / "fixtures" / "entries"
-
-_ENTRIES_NOT_BUILT = pytest.mark.xfail(
-    reason="log entries over several log lines are not built yet", strict=True
-)
 
 
 def _scan_entries(tmp_path: Path, log_file: str, *args: str) -> str:
@@ -566,7 +575,6 @@ def _scan_entries(tmp_path: Path, log_file: str, *args: str) -> str:
     return result.output
 
 
-@_ENTRIES_NOT_BUILT
 def test_must_show_in_a_continuation_line_shows_the_entry_that_ignore_matches(
     tmp_path: Path,
 ) -> None:
@@ -578,7 +586,6 @@ def test_must_show_in_a_continuation_line_shows_the_entry_that_ignore_matches(
     assert "conflict: ignore heartbeat" in critical
 
 
-@_ENTRIES_NOT_BUILT
 def test_embedded_log_level_in_a_continuation_line_is_shown_despite_ignore(
     tmp_path: Path,
 ) -> None:
@@ -589,7 +596,6 @@ def test_embedded_log_level_in_a_continuation_line_is_shown_despite_ignore(
     assert "retried, error cleared" in static
 
 
-@_ENTRIES_NOT_BUILT
 def test_log_lines_before_the_first_entry_are_always_shown(tmp_path: Path) -> None:
     output = _scan_entries(tmp_path, "cut_first_line.txt")
 
@@ -597,7 +603,6 @@ def test_log_lines_before_the_first_entry_are_always_shown(tmp_path: Path) -> No
     assert "cut_first_line.txt:1  overheated, retrying spool" in critical
 
 
-@_ENTRIES_NOT_BUILT
 def test_long_log_entry_is_shown_although_ignore_matches_its_first_line(
     tmp_path: Path,
 ) -> None:
@@ -609,7 +614,6 @@ def test_long_log_entry_is_shown_although_ignore_matches_its_first_line(
     assert "conflict: ignore heartbeat" in critical
 
 
-@_ENTRIES_NOT_BUILT
 def test_must_show_after_a_changed_log_format_is_shown(tmp_path: Path) -> None:
     # Line 352 of format_change.txt holds overheated after the change.
     output = _scan_entries(tmp_path, "format_change.txt")
@@ -619,7 +623,6 @@ def test_must_show_after_a_changed_log_format_is_shown(tmp_path: Path) -> None:
     assert "sensor overheated" in critical
 
 
-@_ENTRIES_NOT_BUILT
 def test_missing_end_of_file_and_interrupted_line_in_a_long_last_entry(
     tmp_path: Path,
 ) -> None:
@@ -631,7 +634,6 @@ def test_missing_end_of_file_and_interrupted_line_in_a_long_last_entry(
     assert "interrupted_log_line" in critical
 
 
-@_ENTRIES_NOT_BUILT
 def test_critical_match_in_an_entry_outside_the_time_period_is_counted(
     tmp_path: Path,
 ) -> None:
@@ -640,3 +642,38 @@ def test_critical_match_in_an_entry_outside_the_time_period_is_counted(
     assert "sensor overheated" not in output
     outside = next(line for line in output.splitlines() if "Outside" in line)
     assert "1 critical finding" in outside
+
+
+@pytest.mark.parametrize(
+    "log_file", ["stack_traces.txt", "ignored_first_line.txt", "missing_end.txt"]
+)
+def test_collapsing_a_log_entry_never_hides_a_log_line_with_a_match(
+    tmp_path: Path, log_file: str
+) -> None:
+    # Only a continuation line marked "plain" is hidden when the user
+    # collapses its log entry; one with a match never is, and no log entry
+    # is collapsed when the report opens.
+    report = tmp_path / "report.html"
+    _scan_entries(tmp_path, log_file, "--html", str(report))
+    page = report.read_text(encoding="utf-8")
+    body = page[page.index("<body>") :]
+
+    plain = [
+        line.split("</div>")[0] for line in body.split('<div class="line plain">')[1:]
+    ]
+    assert all("<mark" not in line for line in plain)
+    assert "collapsed" not in body[: body.index("<script>")]
+
+
+def test_damaged_continuation_line_stays_shown_when_collapsed(tmp_path: Path) -> None:
+    header = "2026-01-01T08:00:01.000000+0000 LANTERN-K7-000123 quillon: [INFO]"
+    (tmp_path / "damaged.txt").write_bytes(
+        f"{header} dump\n    frame 1\n    frame \xff2\n    frame 3".encode("latin-1")
+    )
+    report = tmp_path / "report.html"
+    _scan_entries(tmp_path, "damaged.txt", "--html", str(report))
+    page = report.read_text(encoding="utf-8")
+
+    assert '<div class="line plain">    frame 1</div>' in page
+    assert '<div class="line">    frame \ufffd2</div>' in page
+    assert '<div class="line">    frame 3</div>' in page
