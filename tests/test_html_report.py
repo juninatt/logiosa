@@ -138,9 +138,9 @@ def test_report_holds_the_sections_in_the_order_of_the_terminal(folder: Path) ->
         "<h1>Logiosa report</h1>",
         "<h2>Warnings (1)</h2>",
         '<h2>Critical findings <span class="count">3</span>'
-        '<span class="matches">4 matches</span></h2>',
+        '<span class="matches">4 matches</span>',
         '<h2>Static findings <span class="count">2</span>'
-        '<span class="matches">4 matches</span></h2>',
+        '<span class="matches">4 matches</span>',
         '<h2>Findings <span class="count">2</span>'
         '<span class="matches">4 matches</span>',
         '<h2>Selected by show_log_levels <span class="count">2</span>'
@@ -298,7 +298,6 @@ def _flags() -> CriticalFlags:
     )
 
 
-@pytest.mark.xfail(reason="Folding every group is not built yet", strict=True)
 def test_every_group_can_be_folded_and_opens_expanded(folder: Path) -> None:
     page = _report(folder)
 
@@ -311,8 +310,8 @@ def test_every_group_can_be_folded_and_opens_expanded(folder: Path) -> None:
 def test_each_group_has_the_colour_of_its_matches(folder: Path) -> None:
     page = _report(folder)
 
-    assert '<section class="group critical">' in page
-    assert '<section class="group static">' in page
+    assert '<details class="group critical" open>' in page
+    assert '<details class="group static" open>' in page
     assert '<details class="group findings" open>' in page
     assert '<details class="group show-log-levels" open>' in page
     assert '<div class="bar"><h1>Logiosa report</h1></div>' in page

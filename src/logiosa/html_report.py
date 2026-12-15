@@ -27,8 +27,12 @@ with a note of how many log lines are hidden. Every log entry is expanded
 when the report opens, and the search expands a log entry to show a hit.
 A log entry whose continuation lines all hold a match gets no button.
 
-Critical findings, static findings, warnings and incomplete input cannot be
-folded away. The search only marks log entries; it hides nothing.
+Each group can be folded away with a click on its heading, which keeps
+its counts; every group is expanded when the report opens, so a folded
+group never hides a critical finding or a static finding in a report that
+is opened again or passed on, and the search expands a folded group to
+show a hit. Warnings and incomplete input cannot be folded away. The
+search only marks log entries; it hides nothing.
 """
 
 import html
@@ -59,8 +63,6 @@ _SOURCE_ORDER = (
     "missing_end_of_file",
     "long_log_entry",
 )
-
-_FOLDABLE = frozenset({Group.FINDINGS, Group.SHOW_LOG_LEVELS})
 
 # The class that gives each group the colour of its matches.
 _GROUP_CLASS = {
@@ -205,16 +207,12 @@ def _group(
         f'{html.escape(group.value)} <span class="count">{count}</span>'
         f'<span class="matches">{_plural(matches, "match")}</span>'
     )
-    css_class = f"group {_GROUP_CLASS[group]}"
-    if group in _FOLDABLE:
-        yield f'<details class="{css_class}" open>'
-        yield (
-            f"<summary><h2>{title}"
-            '<span class="folded"> — hidden, click to show</span></h2></summary>'
-        )
-    else:
-        yield f'<section class="{css_class}">'
-        yield f"<h2>{title}</h2>"
+    # Every group is open when the report opens; only the user's click folds it.
+    yield f'<details class="group {_GROUP_CLASS[group]}" open>'
+    yield (
+        f"<summary><h2>{title}"
+        '<span class="folded"> — hidden, click to show</span></h2></summary>'
+    )
     if not headings:
         yield '<p class="none">none</p>'
     ordered = sorted(headings.items(), key=lambda entry: _rank(entry[0][0]))
@@ -232,7 +230,7 @@ def _group(
         for item in items:
             yield _log_entry(item)
         yield "</div>"
-    yield "</details>" if group in _FOLDABLE else "</section>"
+    yield "</details>"
 
 
 def _log_entry(item: ShownLogEntry) -> str:
@@ -431,7 +429,7 @@ h2 { display: inline-block; }
 }
 #search input { width: 20rem; max-width: 60%; }
 #count { margin-left: 0.5rem; color: var(--muted); }
-section.group, details.group { border-left-width: 6px; }
+details.group { border-left-width: 6px; }
 .group.critical { border-left-color: var(--critical); }
 .group.static { border-left-color: var(--static); }
 .group.findings { border-left-color: var(--findings); }

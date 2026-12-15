@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Every group of the HTML report, critical findings and static findings
+  too, can be folded away with a click on its heading; every group is
+  expanded when the report opens.
 - The summary states the log lines and the log entries read, and the count
   outside the time period counts log entries.
 - Each group and the summary state the flagged log entries, the log entries
