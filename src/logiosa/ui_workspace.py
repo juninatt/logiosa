@@ -43,6 +43,9 @@ from logiosa.static_rules import write_static_rules_or_warn
 _CHUNK = 1 << 20
 # Where the Rules section can stand on the page; the first is where it starts.
 RULES_POSITIONS = ("top", "left", "right", "bottom")
+# The width of the Rules column along a side, in per cent of the page.
+RULES_WIDTH = 40
+RULES_WIDTH_LIMITS = (20, 70)
 _SEPARATORS = re.compile(r"[\\/]+")
 _UNSAFE = re.compile(r'[\x00-\x1f:*?"<>|]')
 _CHANGED = (
@@ -121,6 +124,7 @@ class Workspace:
         self._period_fields: tuple[str, str] = ("", "")
         self._period_error: str | None = None
         self._rules_position = RULES_POSITIONS[0]
+        self._rules_width = RULES_WIDTH
 
     def check_rules(self) -> tuple[LoadedRules | None, list[str], str | None]:
         """Read the rule files again, and keep their warnings for the page.
@@ -269,24 +273,38 @@ class Workspace:
         return {"saved": True, "copy": copy.name}
 
     @property
-    def rules_position(self) -> str:
-        """Where the Rules section stands on the page: top, left, right or bottom."""
-        with self._lock:
-            return self._rules_position
-
-    def set_rules_position(self, position: str) -> bool:
-        """Move the Rules section on the page until the server stops.
-
-        Args:
-            position: ``top``, ``left``, ``right`` or ``bottom``.
+    def rules_layout(self) -> tuple[str, int]:
+        """Where the Rules section stands, and the width of a side column.
 
         Returns:
-            False, and nothing changed, when the position is not one of them.
+            ``top``, ``left``, ``right`` or ``bottom``, and the width of the
+            column along a side in per cent of the page.
         """
-        if position not in RULES_POSITIONS:
+        with self._lock:
+            return self._rules_position, self._rules_width
+
+    def set_layout(self, position: str | None, width: int | None) -> bool:
+        """Move the Rules section, or the border of its column, until the server stops.
+
+        Args:
+            position: ``top``, ``left``, ``right`` or ``bottom``, or None to
+                keep it.
+            width: The width of the column along a side, in per cent of the
+                page, from 20 to 70; or None to keep it.
+
+        Returns:
+            False, and nothing changed, when either value is not allowed.
+        """
+        low, high = RULES_WIDTH_LIMITS
+        if position is not None and position not in RULES_POSITIONS:
+            return False
+        if width is not None and not low <= width <= high:
             return False
         with self._lock:
-            self._rules_position = position
+            if position is not None:
+                self._rules_position = position
+            if width is not None:
+                self._rules_width = width
         return True
 
     def analyse(self) -> None:
@@ -325,6 +343,7 @@ class Workspace:
                     "error": self._period_error,
                 },
                 "rules_position": self._rules_position,
+                "rules_width": self._rules_width,
             }
 
     def report(self) -> str | None:

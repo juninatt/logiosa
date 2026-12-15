@@ -62,7 +62,7 @@ def _page(ui: UiServer) -> str:
 def test_rules_stand_at_the_top_when_lo_ui_starts(ui: UiServer) -> None:
     page = _page(ui)
 
-    assert '<body class="rules-top">' in page
+    assert '<body class="rules-top" ' in page
     assert json.loads(_call(ui, "GET", "state")[1])["rules_position"] == "top"
 
 
@@ -85,7 +85,7 @@ def test_chosen_position_holds_when_the_page_is_reloaded(
     assert status == 200
     assert json.loads(answer)["rules_position"] == position
     page = _page(ui)
-    assert f'<body class="rules-{position}">' in page
+    assert f'<body class="rules-{position}" ' in page
     assert f'id="rules-at-{position}" aria-pressed="true"' in page
 
 
@@ -98,7 +98,7 @@ def test_unknown_position_is_refused_and_changes_nothing(
     status, _ = _call(ui, "POST", f"layout?rules={value}")
 
     assert status == 400
-    assert '<body class="rules-left">' in _page(ui)
+    assert '<body class="rules-left" ' in _page(ui)
 
 
 def test_position_is_never_written_to_disk(ui: UiServer, folder: Path) -> None:
@@ -112,12 +112,82 @@ def test_position_is_never_written_to_disk(ui: UiServer, folder: Path) -> None:
 def test_a_new_server_starts_with_the_rules_at_the_top(folder: Path) -> None:
     first = UiServer(folder / "filtering_rules.yaml")
     try:
-        first.workspace.set_rules_position("left")
+        assert first.workspace.set_layout("left", None)
     finally:
         first.close()
 
     second = UiServer(folder / "filtering_rules.yaml")
     try:
-        assert '<body class="rules-top">' in second.page()
+        assert '<body class="rules-top" ' in second.page()
+    finally:
+        second.close()
+
+
+# The border between the Rules column and the report
+
+
+def test_rules_column_starts_at_40_percent(ui: UiServer) -> None:
+    page = _page(ui)
+
+    assert '<body class="rules-top" style="--rules-width: 40%">' in page
+    assert json.loads(_call(ui, "GET", "state")[1])["rules_width"] == 40
+
+
+def test_page_has_a_handle_to_move_the_border(ui: UiServer) -> None:
+    page = _page(ui)
+
+    assert '<div id="rules-handle" role="separator"' in page
+    assert 'aria-valuemin="20" aria-valuemax="70" aria-valuenow="40"' in page
+    assert 'tabindex="0"' in page[page.index('id="rules-handle"') :][:300]
+
+
+@pytest.mark.parametrize("width", [20, 55, 70])
+def test_chosen_width_holds_when_the_page_is_reloaded(ui: UiServer, width: int) -> None:
+    status, answer = _call(ui, "POST", f"layout?width={width}")
+
+    assert status == 200
+    assert json.loads(answer)["rules_width"] == width
+    assert f'style="--rules-width: {width}%"' in _page(ui)
+    assert f'aria-valuenow="{width}"' in _page(ui)
+
+
+@pytest.mark.parametrize("value", ["19", "71", "", "40.5", "wide"])
+def test_width_outside_the_limits_is_refused_and_changes_nothing(
+    ui: UiServer, value: str
+) -> None:
+    _call(ui, "POST", "layout?width=55")
+
+    status, _ = _call(ui, "POST", f"layout?width={value}")
+
+    assert status == 400
+    assert json.loads(_call(ui, "GET", "state")[1])["rules_width"] == 55
+
+
+def test_width_holds_when_the_column_moves_to_the_other_side(ui: UiServer) -> None:
+    _call(ui, "POST", "layout?rules=left")
+    _call(ui, "POST", "layout?width=30")
+
+    _call(ui, "POST", "layout?rules=right")
+
+    assert '<body class="rules-right" style="--rules-width: 30%">' in _page(ui)
+
+
+def test_a_refused_layout_changes_neither_position_nor_width(ui: UiServer) -> None:
+    status, _ = _call(ui, "POST", "layout?rules=left&width=99")
+
+    assert status == 400
+    assert '<body class="rules-top" style="--rules-width: 40%">' in _page(ui)
+
+
+def test_a_new_server_starts_with_the_column_at_40_percent(folder: Path) -> None:
+    first = UiServer(folder / "filtering_rules.yaml")
+    try:
+        assert first.workspace.set_layout(None, 60)
+    finally:
+        first.close()
+
+    second = UiServer(folder / "filtering_rules.yaml")
+    try:
+        assert 'style="--rules-width: 40%"' in second.page()
     finally:
         second.close()

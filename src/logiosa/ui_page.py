@@ -23,7 +23,9 @@ The buttons Top, Left, Right and Bottom in the heading of Rules move it
 above the log files, into a column along that side, or below the report.
 The server holds the choice until it stops, and the page carries it as a
 class on its body, so a reload shows it at once. On a narrow screen a side
-column stands at the top.
+column stands at the top. A handle between a side column and the report
+moves the border, dragged or with the arrow keys, from 20 to 70 % of the
+width; the server holds the width too.
 
 Warnings, incomplete input, a mistake in a rule file and the files that
 could not be added stand in a red box at the top that cannot be closed or
@@ -44,7 +46,7 @@ from logiosa.rules import (
     KeywordList,
 )
 from logiosa.rules_form import HISTORY_FOLDER
-from logiosa.ui_workspace import RULES_POSITIONS
+from logiosa.ui_workspace import RULES_POSITIONS, RULES_WIDTH, RULES_WIDTH_LIMITS
 from logiosa.web_style import BASE_STYLE
 
 
@@ -54,6 +56,7 @@ def render_page(
     warnings: Sequence[str],
     error: str | None,
     rules_position: str = RULES_POSITIONS[0],
+    rules_width: int = RULES_WIDTH,
 ) -> str:
     """Return the page of ``lo ui``.
 
@@ -64,6 +67,8 @@ def render_page(
         error: The message about the mistake, or None.
         rules_position: Where the Rules section stands: ``top``, ``left``,
             ``right`` or ``bottom``.
+        rules_width: The width of the Rules column along a side, in per
+            cent of the page.
 
     Returns:
         The page as one HTML document.
@@ -78,6 +83,7 @@ def render_page(
         _FILES,
         _REPORT,
         "</div>",
+        _handle(rules_width),
         *_rules(rules_path, rules, rules_position),
         "</div>",
     ]
@@ -86,6 +92,7 @@ def render_page(
         style=_STYLE,
         script=_SCRIPT,
         position=html.escape(rules_position),
+        width=rules_width,
     )
 
 
@@ -118,6 +125,17 @@ def alerts(
             yield f"<li>{html.escape(item)}</li>"
         yield "</ul>"
         yield "</section>"
+
+
+def _handle(width: int) -> str:
+    """Return the handle that moves the border of a Rules column."""
+    low, high = RULES_WIDTH_LIMITS
+    return (
+        '<div id="rules-handle" role="separator" aria-orientation="vertical" '
+        f'aria-valuemin="{low}" aria-valuemax="{high}" aria-valuenow="{width}" '
+        'aria-label="Width of the rules" tabindex="0" '
+        'title="Drag, or use the arrow keys, to move the border"></div>'
+    )
 
 
 def _rules(
@@ -316,7 +334,7 @@ _PAGE = """\
 <title>Logiosa</title>
 <style>{style}</style>
 </head>
-<body class="rules-{position}">
+<body class="rules-{position}" style="--rules-width: {width}%">
 {body}
 <script>{script}</script>
 </body>
@@ -379,14 +397,28 @@ textarea.invalid { border: 2px solid var(--alert); }
 .positions { display: inline-flex; gap: 0.25rem; font-weight: normal; }
 .positions button { padding: 0.1rem 0.6rem; font-size: 0.85rem; }
 .positions button[aria-pressed="true"] { background: var(--accent); color: #fff; }
-body.rules-top #rules, body.rules-left #rules { order: -1; }
+body.rules-top #rules { order: -1; }
+body.rules-bottom #rules { order: 1; }
+body.rules-left #rules { order: -2; }
+body.rules-left #rules-handle { order: -1; }
+body.rules-right #rules-handle { order: 1; }
+body.rules-right #rules { order: 2; }
+#rules-handle { display: none; }
+body.rules-left #rules-handle, body.rules-right #rules-handle {
+  display: block; flex: none; align-self: stretch; width: 8px; margin-top: 1rem;
+  border-radius: 4px; cursor: col-resize; touch-action: none;
+  background: var(--line);
+}
+#rules-handle:hover, #rules-handle:focus-visible, #rules-handle.dragging {
+  background: var(--accent);
+}
 body.rules-left #layout, body.rules-right #layout {
-  flex-direction: row; align-items: flex-start; gap: 1rem;
+  flex-direction: row; align-items: flex-start; gap: 0.5rem;
 }
 body.rules-left #results, body.rules-right #results { flex: 1; }
 body.rules-left #rules, body.rules-right #rules {
-  flex: 0 0 40%; min-width: 26rem; position: sticky; top: 0; max-height: 100vh;
-  overflow: auto;
+  flex: 0 0 var(--rules-width); min-width: 0; position: sticky; top: 0;
+  max-height: 100vh; overflow: auto;
 }
 body.rules-left .rule-fields tr, body.rules-right .rule-fields tr {
   display: flex; flex-wrap: wrap;
@@ -401,6 +433,7 @@ body.rules-right .rule-fields :is(th, td):nth-child(4) {
 }
 @media (max-width: 900px) {
   body.rules-left #layout, body.rules-right #layout { flex-direction: column; }
+  body.rules-left #rules-handle, body.rules-right #rules-handle { display: none; }
   body.rules-left #rules, body.rules-right #rules {
     order: -1; flex: none; width: 100%; position: static; max-height: none;
   }
@@ -768,10 +801,48 @@ _SCRIPT = """
     }
   }
 
+  const handle = document.getElementById("rules-handle");
+  const layout = document.getElementById("layout");
+  const limits = [Number(handle.getAttribute("aria-valuemin")),
+    Number(handle.getAttribute("aria-valuemax"))];
+  let width = Number(handle.getAttribute("aria-valuenow"));
+
+  function setWidth(value) {
+    width = Math.round(Math.min(limits[1], Math.max(limits[0], value)));
+    document.body.style.setProperty("--rules-width", `${width}%`);
+    handle.setAttribute("aria-valuenow", String(width));
+  }
+  const keepWidth = () => call("POST", `layout?width=${width}`);
+  const onLeft = () => document.body.classList.contains("rules-left");
+
+  handle.addEventListener("pointerdown", (event) => {
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add("dragging");
+  });
+  handle.addEventListener("pointermove", (event) => {
+    if (!handle.hasPointerCapture(event.pointerId)) return;
+    const box = layout.getBoundingClientRect();
+    const from = onLeft() ? event.clientX - box.left : box.right - event.clientX;
+    setWidth((from / box.width) * 100);
+  });
+  handle.addEventListener("pointerup", (event) => {
+    handle.releasePointerCapture(event.pointerId);
+    handle.classList.remove("dragging");
+    keepWidth();
+  });
+  handle.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: -2, ArrowRight: 2 }[event.key];
+    if (step === undefined) return;
+    event.preventDefault();
+    setWidth(width + (onLeft() ? step : -step));
+    keepWidth();
+  });
+
   for (const button of document.querySelectorAll(".positions button")) {
     button.addEventListener("click", async () => {
       const state = await call("POST", `layout?rules=${button.dataset.position}`);
       document.body.className = `rules-${state.rules_position}`;
+      setWidth(state.rules_width);
       for (const other of document.querySelectorAll(".positions button")) {
         other.setAttribute("aria-pressed",
           String(other.dataset.position === state.rules_position));

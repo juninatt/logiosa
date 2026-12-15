@@ -157,6 +157,8 @@ changed in a text editor; they are read again at every analysis.
 The buttons Top, Left, Right and Bottom in the heading of Rules move it
 above the log files, into a column along either side, or below the
 report. It starts at the top, and the choice holds until `lo ui` stops.
+In a column, drag the handle between it and the report, or use the arrow
+keys on it, to move the border.
 
 ## Development
 
