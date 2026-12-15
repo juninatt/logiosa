@@ -7,7 +7,6 @@ import gzip
 import io
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -688,10 +687,11 @@ def test_damaged_continuation_line_stays_shown_when_collapsed(tmp_path: Path) ->
 _DYNAMIC_FIXTURES = Path(__file__).parent / "fixtures" / "dynamic"
 
 
-@pytest.mark.xfail(reason="Dynamic mode is not built yet", strict=True)
 @pytest.mark.parametrize(
     ("field", "value", "expected"),
     [
+        ("case_sensitive", True, "must_show: case_sensitive false → true"),
+        ("match_part_of_words", False, "must_show: match_part_of_words true → false"),
         ("must_show", "TimeOut", "must_show: overheated is removed"),
         ("critical", "missing_log_level", "missing_log_level: critical true → false"),
         ("max_lines", 201, "long_log_entry: max_lines 200 → 201"),
@@ -703,13 +703,20 @@ def test_lo_ui_never_saves_a_less_critical_rule_without_confirmation(
     for path in _DYNAMIC_FIXTURES.iterdir():
         (tmp_path / path.name).write_bytes(path.read_bytes())
     rules_path = tmp_path / "filtering_rules.yaml"
+    if field in ("case_sensitive", "match_part_of_words"):
+        # The file holds the opposite, so the change finds fewer log lines.
+        text = rules_path.read_text(encoding="utf-8")
+        setting = f"  {field}: {str(value).lower()}\n"
+        opposite = f"  {field}: {str(not value).lower()}\n"
+        rules_path.write_text(text.replace(setting, opposite, 1), encoding="utf-8")
     before = rules_path.read_bytes()
     ui = UiServer(rules_path)
     try:
-        # Any until the workspace can read and save the rules.
-        workspace: Any = ui.workspace
+        workspace = ui.workspace
         form = workspace.rules_form()
-        if field == "must_show":
+        if field in ("case_sensitive", "match_part_of_words"):
+            form["must_show"][field] = value
+        elif field == "must_show":
             form["must_show"]["keywords"] = f'{value}\n"retry, giving up"'
         elif field == "critical":
             form["critical"][value] = False

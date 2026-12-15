@@ -153,14 +153,15 @@ def form_to_json(form: RulesForm) -> dict[str, object]:
     }
 
 
-def form_from_json(content: object) -> RulesForm:
+def form_from_json(content: object) -> tuple[RulesForm, bool]:
     """Read the values of the fields as the page sends them.
 
     Args:
         content: The JSON the page sent, already decoded.
 
     Returns:
-        The values of the fields.
+        The values of the fields, and whether the user confirmed the
+        changes that can make a log entry stop being a critical finding.
 
     Raises:
         ValueError: If the content does not have the shape of the fields.
@@ -169,7 +170,7 @@ def form_from_json(content: object) -> RulesForm:
         sent = _SentForm.model_validate(content)
     except ValidationError as error:
         raise ValueError("the fields do not have the expected shape") from error
-    return RulesForm(
+    form = RulesForm(
         lists={
             name: KeywordField(
                 field.case_sensitive, field.match_part_of_words, field.keywords
@@ -186,6 +187,84 @@ def form_from_json(content: object) -> RulesForm:
         max_lines=sent.max_lines,
         version=sent.version,
     )
+    return form, sent.confirmed
+
+
+def form_mistakes(
+    form: RulesForm, accepted_log_levels: list[str]
+) -> dict[str, list[str]]:
+    """Find the values of the fields that would be mistakes in the file.
+
+    Args:
+        form: The values of the fields.
+        accepted_log_levels: The accepted log levels of filtering_rules.yaml.
+
+    Returns:
+        The mistakes by field, worded as when filtering_rules.yaml holds
+        them; empty when there are none.
+    """
+    mistakes: dict[str, list[str]] = {}
+    for name in KEYWORD_LISTS:
+        found = parse_keywords(name, form.lists[name].keywords)[1]
+        if found:
+            mistakes[name] = found
+    levels = [
+        f"show_log_levels: {level} is not in accepted_log_levels"
+        for level in form.show_log_levels
+        if level not in accepted_log_levels
+    ]
+    if levels:
+        mistakes["show_log_levels"] = levels
+    if form.max_lines < 1:
+        mistakes["max_lines"] = ["long_log_entry > max_lines: must be 1 or more"]
+    return mistakes
+
+
+def less_critical(before: RulesForm, after: RulesForm) -> list[str]:
+    """List the changes that can make a log entry stop being a critical finding.
+
+    Critical findings are always shown, and the only way out is an explicit
+    change by the user (D-015), so each of these changes is confirmed on
+    the page before it is saved. A change that can only find more, such as a
+    new keyword in ``must_show``, is not listed.
+
+    Args:
+        before: The fields as filtering_rules.yaml holds them now.
+        after: The fields to save. Their keyword texts must have no
+            mistakes.
+
+    Returns:
+        One line per change, such as ``must_show: TimeOut is removed``.
+    """
+    changes: list[str] = []
+    old, new = before.lists["must_show"], after.lists["must_show"]
+    kept = set(_keywords("must_show", new.keywords))
+    changes.extend(
+        f"must_show: {keyword} is removed"
+        for keyword in dict.fromkeys(_keywords("must_show", old.keywords))
+        if keyword not in kept
+    )
+    if not old.case_sensitive and new.case_sensitive:
+        changes.append("must_show: case_sensitive false → true")
+    if old.match_part_of_words and not new.match_part_of_words:
+        changes.append("must_show: match_part_of_words true → false")
+    changes.extend(
+        f"{rule}: critical true → false"
+        for rule in STATIC_RULES
+        if before.critical[rule] and not after.critical[rule]
+    )
+    if before.critical["long_log_entry"] and after.max_lines > before.max_lines:
+        changes.append(
+            f"long_log_entry: max_lines {before.max_lines} → {after.max_lines}"
+        )
+    return changes
+
+
+def _keywords(name: str, text: str) -> list[str]:
+    keywords: list[str] = []
+    for entry in parse_keywords(name, text)[0]:
+        keywords.extend(entry if isinstance(entry, list) else [entry])
+    return keywords
 
 
 def fingerprint(content: bytes) -> str:

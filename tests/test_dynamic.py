@@ -232,7 +232,6 @@ def test_save_analyses_the_log_files_on_the_page_again(
 # Save asks before anything stops being a critical finding
 
 
-@NOT_BUILT
 def test_removing_a_must_show_keyword_asks_for_confirmation(
     ui: UiServer, folder: Path
 ) -> None:
@@ -261,7 +260,6 @@ def test_confirmed_change_is_saved(ui: UiServer, folder: Path) -> None:
     assert "TimeOut" not in _rules_text(folder)
 
 
-@NOT_BUILT
 def test_clearing_a_critical_flag_and_raising_the_limit_ask_for_confirmation(
     ui: UiServer,
 ) -> None:
@@ -295,7 +293,6 @@ def test_changes_that_hide_no_critical_finding_need_no_confirmation(
 # Save never overwrites a change made in a text editor
 
 
-@NOT_BUILT
 def test_save_stops_when_the_file_changed_on_disk(ui: UiServer, folder: Path) -> None:
     form = _form(ui)
     edited = _rules_text(folder).replace("[timeout]", "[timeout, edited]")
@@ -337,7 +334,6 @@ def test_save_stops_when_the_file_changed_on_disk(ui: UiServer, folder: Path) ->
         ),
     ],
 )
-@NOT_BUILT
 def test_mistake_stops_save_and_is_named_at_its_field(
     ui: UiServer, folder: Path, change: dict[str, Any], field: str, message: str
 ) -> None:

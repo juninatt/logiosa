@@ -216,7 +216,12 @@ class _Handler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeDecodeError) as error:
             self._json(HTTPStatus.BAD_REQUEST, {"message": str(error)})
             return
-        status = HTTPStatus.OK if answer["saved"] else HTTPStatus.UNPROCESSABLE_ENTITY
+        if answer["saved"] or "confirm" in answer:
+            status = HTTPStatus.OK
+        elif answer.get("changed"):
+            status = HTTPStatus.CONFLICT
+        else:
+            status = HTTPStatus.UNPROCESSABLE_ENTITY
         self._json(status, answer)
 
     def _take_file(self, workspace: Workspace) -> None:
