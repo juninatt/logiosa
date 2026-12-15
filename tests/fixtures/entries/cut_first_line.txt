@@ -1,0 +1,4 @@
+overheated, retrying spool
+2026-01-01T08:00:01.000000+0000 LANTERN-K7-000123 quillon: [INFO] ready
+    after a restart
+2026-01-01T23:58:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] logs fetched

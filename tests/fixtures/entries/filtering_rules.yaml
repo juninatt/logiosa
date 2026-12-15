@@ -1,0 +1,23 @@
+# Invented filter lists for the tests of log entries over several log lines.
+must_show:
+  case_sensitive: true
+  match_part_of_words: false
+  keywords: [overheated]
+show:
+  case_sensitive: false
+  match_part_of_words: false
+  keywords: [timeout]
+ignore:
+  case_sensitive: true
+  match_part_of_words: false
+  keywords: [heartbeat]
+accepted_log_levels: [DEBUG, INFO, WARN, ERROR]
+show_log_levels: [WARN]
+static_rules:
+  missing_log_level: {critical: true}
+  invalid_log_level: {critical: false}
+  embedded_log_level: {critical: false}
+  invalid_timestamp: {critical: false}
+  interrupted_log_line: {critical: true}
+  missing_end_of_file: {critical: true}
+  long_log_entry: {critical: true, max_lines: 200}

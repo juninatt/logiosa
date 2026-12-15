@@ -1,0 +1,289 @@
+2026-01-01T08:00:00.000000+0000 LANTERN-K7-000123 quillon: [ERROR] job 000 failed
+    at quillon.Spool.step0(Spool.java:100)
+    at quillon.Spool.step1(Spool.java:101)
+    at quillon.Spool.step2(Spool.java:102)
+Caused by: quillon.SlotStalled: retry timeout after timeout
+2026-01-01T08:00:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 001 done
+    queue empty
+2026-01-01T08:01:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 002 done
+    queue empty
+    queue empty
+2026-01-01T08:01:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 003 done
+2026-01-01T08:02:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 004 done
+    queue empty
+2026-01-01T08:02:30.000000+0000 LANTERN-K7-000123 spindle: [WARN] job 005 slow
+    sensor drifting
+    sensor recovered
+2026-01-01T08:03:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 006 done
+2026-01-01T08:03:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 007 done
+    queue empty
+2026-01-01T08:04:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 008 done
+    queue empty
+    queue empty
+2026-01-01T08:04:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 009 done
+2026-01-01T08:05:00.000000+0000 LANTERN-K7-000123 quillon: [ERROR] job 010 failed
+    at quillon.Spool.step10(Spool.java:110)
+    at quillon.Spool.step11(Spool.java:111)
+    at quillon.Spool.step12(Spool.java:112)
+Caused by: quillon.SlotStalled: retry timeout after timeout
+2026-01-01T08:05:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 011 done
+    queue empty
+    queue empty
+2026-01-01T08:06:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 012 done
+2026-01-01T08:06:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 013 done
+    queue empty
+2026-01-01T08:07:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 014 done
+    queue empty
+    queue empty
+2026-01-01T08:07:30.000000+0000 LANTERN-K7-000123 spindle: [WARN] job 015 slow
+    sensor drifting
+    sensor recovered
+2026-01-01T08:08:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 016 done
+    queue empty
+2026-01-01T08:08:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 017 done
+    queue empty
+    queue empty
+2026-01-01T08:09:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 018 done
+2026-01-01T08:09:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 019 done
+    queue empty
+2026-01-01T08:10:00.000000+0000 LANTERN-K7-000123 quillon: [ERROR] job 020 failed
+    at quillon.Spool.step20(Spool.java:120)
+    at quillon.Spool.step21(Spool.java:121)
+    at quillon.Spool.step22(Spool.java:122)
+Caused by: quillon.SlotStalled: retry timeout after timeout
+2026-01-01T08:10:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 021 done
+2026-01-01T08:11:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 022 done
+    queue empty
+2026-01-01T08:11:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 023 done
+    queue empty
+    queue empty
+2026-01-01T08:12:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 024 done
+2026-01-01T08:12:30.000000+0000 LANTERN-K7-000123 spindle: [WARN] job 025 slow
+    sensor drifting
+    sensor recovered
+2026-01-01T08:13:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 026 done
+    queue empty
+    queue empty
+2026-01-01T08:13:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 027 done
+2026-01-01T08:14:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 028 done
+    queue empty
+2026-01-01T08:14:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 029 done
+    queue empty
+    queue empty
+2026-01-01T08:15:00.000000+0000 LANTERN-K7-000123 quillon: [ERROR] job 030 failed
+    at quillon.Spool.step30(Spool.java:130)
+    at quillon.Spool.step31(Spool.java:131)
+    at quillon.Spool.step32(Spool.java:132)
+Caused by: quillon.SlotStalled: retry timeout after timeout
+2026-01-01T08:15:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 031 done
+    queue empty
+2026-01-01T08:16:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 032 done
+    queue empty
+    queue empty
+2026-01-01T08:16:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 033 done
+2026-01-01T08:17:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 034 done
+    queue empty
+2026-01-01T08:17:30.000000+0000 LANTERN-K7-000123 spindle: [WARN] job 035 slow
+    sensor drifting
+    sensor recovered
+2026-01-01T08:18:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 036 done
+2026-01-01T08:18:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 037 done
+    queue empty
+2026-01-01T08:19:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 038 done
+    queue empty
+    queue empty
+2026-01-01T08:19:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 039 done
+2026-01-01T08:20:00.000000+0000 LANTERN-K7-000123 quillon: [ERROR] job 040 failed
+    at quillon.Spool.step3(Spool.java:140)
+    at quillon.Spool.step4(Spool.java:141)
+    at quillon.Spool.step5(Spool.java:142)
+Caused by: quillon.SlotStalled: retry timeout after timeout
+2026-01-01T08:20:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 041 done
+    queue empty
+    queue empty
+2026-01-01T08:21:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 042 done
+2026-01-01T08:21:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 043 done
+    queue empty
+2026-01-01T08:22:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 044 done
+    queue empty
+    queue empty
+2026-01-01T08:22:30.000000+0000 LANTERN-K7-000123 spindle: [WARN] job 045 slow
+    sensor drifting
+    sensor recovered
+2026-01-01T08:23:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 046 done
+    queue empty
+2026-01-01T08:23:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 047 done
+    queue empty
+    queue empty
+2026-01-01T08:24:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 048 done
+2026-01-01T08:24:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 049 done
+    queue empty
+2026-01-01T08:25:00.000000+0000 LANTERN-K7-000123 quillon: [ERROR] job 050 failed
+    at quillon.Spool.step13(Spool.java:150)
+    at quillon.Spool.step14(Spool.java:151)
+    at quillon.Spool.step15(Spool.java:152)
+Caused by: quillon.SlotStalled: retry timeout after timeout
+2026-01-01T08:25:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 051 done
+2026-01-01T08:26:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 052 done
+    queue empty
+2026-01-01T08:26:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 053 done
+    queue empty
+    queue empty
+2026-01-01T08:27:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 054 done
+2026-01-01T08:27:30.000000+0000 LANTERN-K7-000123 spindle: [WARN] job 055 slow
+    sensor drifting
+    sensor recovered
+2026-01-01T08:28:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 056 done
+    queue empty
+    queue empty
+2026-01-01T08:28:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 057 done
+2026-01-01T08:29:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 058 done
+    queue empty
+2026-01-01T08:29:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 059 done
+    queue empty
+    queue empty
+2026-01-01T08:30:00.000000+0000 LANTERN-K7-000123 quillon: [ERROR] job 060 failed
+    at quillon.Spool.step23(Spool.java:160)
+    at quillon.Spool.step24(Spool.java:161)
+    at quillon.Spool.step25(Spool.java:162)
+Caused by: quillon.SlotStalled: retry timeout after timeout
+2026-01-01T08:30:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 061 done
+    queue empty
+2026-01-01T08:31:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 062 done
+    queue empty
+    queue empty
+2026-01-01T08:31:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 063 done
+2026-01-01T08:32:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 064 done
+    queue empty
+2026-01-01T08:32:30.000000+0000 LANTERN-K7-000123 spindle: [WARN] job 065 slow
+    sensor drifting
+    sensor recovered
+2026-01-01T08:33:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 066 done
+2026-01-01T08:33:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 067 done
+    queue empty
+2026-01-01T08:34:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 068 done
+    queue empty
+    queue empty
+2026-01-01T08:34:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 069 done
+2026-01-01T08:35:00.000000+0000 LANTERN-K7-000123 quillon: [ERROR] job 070 failed
+    at quillon.Spool.step33(Spool.java:170)
+    at quillon.Spool.step34(Spool.java:171)
+    at quillon.Spool.step35(Spool.java:172)
+Caused by: quillon.SlotStalled: retry timeout after timeout
+2026-01-01T08:35:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 071 done
+    queue empty
+    queue empty
+2026-01-01T08:36:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 072 done
+2026-01-01T08:36:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 073 done
+    queue empty
+2026-01-01T08:37:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 074 done
+    queue empty
+    queue empty
+2026-01-01T08:37:30.000000+0000 LANTERN-K7-000123 spindle: [WARN] job 075 slow
+    sensor drifting
+    sensor recovered
+2026-01-01T08:38:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 076 done
+    queue empty
+2026-01-01T08:38:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 077 done
+    queue empty
+    queue empty
+2026-01-01T08:39:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 078 done
+2026-01-01T08:39:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 079 done
+    queue empty
+2026-01-01T08:40:00.000000+0000 LANTERN-K7-000123 quillon: [ERROR] job 080 failed
+    at quillon.Spool.step6(Spool.java:180)
+    at quillon.Spool.step7(Spool.java:181)
+    at quillon.Spool.step8(Spool.java:182)
+Caused by: quillon.SlotStalled: retry timeout after timeout
+2026-01-01T08:40:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 081 done
+2026-01-01T08:41:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 082 done
+    queue empty
+2026-01-01T08:41:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 083 done
+    queue empty
+    queue empty
+2026-01-01T08:42:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 084 done
+2026-01-01T08:42:30.000000+0000 LANTERN-K7-000123 spindle: [WARN] job 085 slow
+    sensor drifting
+    sensor recovered
+2026-01-01T08:43:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 086 done
+    queue empty
+    queue empty
+2026-01-01T08:43:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 087 done
+2026-01-01T08:44:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 088 done
+    queue empty
+2026-01-01T08:44:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 089 done
+    queue empty
+    queue empty
+2026-01-01T08:45:00.000000+0000 LANTERN-K7-000123 quillon: [ERROR] job 090 failed
+    at quillon.Spool.step16(Spool.java:190)
+    at quillon.Spool.step17(Spool.java:191)
+    at quillon.Spool.step18(Spool.java:192)
+Caused by: quillon.SlotStalled: retry timeout after timeout
+2026-01-01T08:45:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 091 done
+    queue empty
+2026-01-01T08:46:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 092 done
+    queue empty
+    queue empty
+2026-01-01T08:46:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 093 done
+2026-01-01T08:47:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 094 done
+    queue empty
+2026-01-01T08:47:30.000000+0000 LANTERN-K7-000123 spindle: [WARN] job 095 slow
+    sensor drifting
+    sensor recovered
+2026-01-01T08:48:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 096 done
+2026-01-01T08:48:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 097 done
+    queue empty
+2026-01-01T08:49:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 098 done
+    queue empty
+    queue empty
+2026-01-01T08:49:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 099 done
+2026-01-01T08:50:00.000000+0000 LANTERN-K7-000123 quillon: [ERROR] job 100 failed
+    at quillon.Spool.step26(Spool.java:200)
+    at quillon.Spool.step27(Spool.java:201)
+    at quillon.Spool.step28(Spool.java:202)
+Caused by: quillon.SlotStalled: retry timeout after timeout
+2026-01-01T08:50:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 101 done
+    queue empty
+    queue empty
+2026-01-01T08:51:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 102 done
+2026-01-01T08:51:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 103 done
+    queue empty
+2026-01-01T08:52:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 104 done
+    queue empty
+    queue empty
+2026-01-01T08:52:30.000000+0000 LANTERN-K7-000123 spindle: [WARN] job 105 slow
+    sensor drifting
+    sensor recovered
+2026-01-01T08:53:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 106 done
+    queue empty
+2026-01-01T08:53:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 107 done
+    queue empty
+    queue empty
+2026-01-01T08:54:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 108 done
+2026-01-01T08:54:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 109 done
+    queue empty
+2026-01-01T08:55:00.000000+0000 LANTERN-K7-000123 quillon: [ERROR] job 110 failed
+    at quillon.Spool.step36(Spool.java:210)
+    at quillon.Spool.step0(Spool.java:211)
+    at quillon.Spool.step1(Spool.java:212)
+Caused by: quillon.SlotStalled: retry timeout after timeout
+2026-01-01T08:55:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 111 done
+2026-01-01T08:56:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 112 done
+    queue empty
+2026-01-01T08:56:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 113 done
+    queue empty
+    queue empty
+2026-01-01T08:57:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 114 done
+2026-01-01T08:57:30.000000+0000 LANTERN-K7-000123 spindle: [WARN] job 115 slow
+    sensor drifting
+    sensor recovered
+2026-01-01T08:58:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 116 done
+    queue empty
+    queue empty
+2026-01-01T08:58:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 117 done
+2026-01-01T08:59:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 118 done
+    queue empty
+2026-01-01T08:59:30.000000+0000 LANTERN-K7-000123 quillon: [INFO] job 119 done
+    queue empty
+    queue empty
+2026-01-01T09:00:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] logs fetched
