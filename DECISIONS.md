@@ -327,7 +327,13 @@ as `a.log:8-11`; the terminal writes each continuation line after `    | `.
 In the HTML report the user can collapse a log entry to its first log line
 and the log lines with a match: a coloured match, broken bytes or a
 missing line ending. Every log entry is expanded when the report opens.
-The summary states the log lines and the log entries read.
+The summary states the log lines and the log entries read. Each group and
+the summary state the flagged log entries, the log entries with at least
+one match, and their matches: each place a keyword, a static rule or
+`show_log_levels` matches, so the same keyword three times in one log entry
+is three matches. A log entry counts once, in the first group it belongs
+to, with all its matches. Each shown log entry states its number of
+matches.
 
 **Why:** A stack trace is one message. Read line by line, every
 continuation line lacks a timestamp and a log level and would be a static

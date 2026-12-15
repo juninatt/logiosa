@@ -93,7 +93,8 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   same folder; a missing file stops the run.
   Output order: incomplete input, warnings, skipped files, then the groups
   critical findings, static findings, findings and "selected by
-  show_log_levels", then a summary (`src/logiosa/scan.py`,
+  show_log_levels", then a summary; each group and the summary state the
+  flagged log entries and their matches (`src/logiosa/scan.py`,
   `src/logiosa/report.py`). `static_rules.yaml` is written next to
   `filtering_rules.yaml` on every run (`src/logiosa/static_rules.py`).
   Incomplete input has no `critical` flag: it is always written first.

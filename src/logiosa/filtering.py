@@ -72,6 +72,16 @@ class Match:
     value: str | None
     spans: tuple[Span, ...] = field(default=(), compare=False)
 
+    @property
+    def count(self) -> int:
+        """How many matches this is: one for each place it stands.
+
+        The same keyword three times in a log entry is three matches. A
+        match with nothing to colour, such as ``missing_log_level`` or
+        ``broken bytes``, is one match.
+        """
+        return max(1, len(self.spans))
+
 
 @dataclass(frozen=True, slots=True)
 class Decision:
@@ -99,6 +109,11 @@ class Decision:
     levels: LogLevels
     timestamp: Timestamp
     log_request: bool = False
+
+    @property
+    def match_count(self) -> int:
+        """How many matches the log entry holds, ``ignore`` not counted."""
+        return sum(match.count for match in self.matches)
 
     @property
     def conflicts(self) -> tuple[Match, ...]:

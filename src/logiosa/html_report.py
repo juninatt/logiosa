@@ -16,6 +16,11 @@ shown with every log line of it, and its file and line numbers appear when
 the pointer rests on it. What matched is coloured within the log entry; an
 ``ignore`` keyword is struck through.
 
+Each group shows its log entries in a coloured badge and their matches
+beside it; each heading counts its log entries and the matches of its list
+or static rule and value; each log entry shows its own number of matches
+next to its button.
+
 A log entry over several log lines can be collapsed with its button, so
 that only its first log line and the log lines with a match stay shown,
 with a note of how many log lines are hidden. Every log entry is expanded
@@ -168,6 +173,7 @@ def _groups(result: ScanResult, critical: CriticalFlags) -> Iterator[str]:
         group: {} for group in Group
     }
     entries_in_group: Counter[Group] = Counter()
+    matches_in_group: Counter[Group] = Counter()
     for item in result.shown:
         groups = set()
         for match in item.decision.matches:
@@ -180,14 +186,24 @@ def _groups(result: ScanResult, critical: CriticalFlags) -> Iterator[str]:
             if not in_heading or in_heading[-1] is not item:
                 in_heading.append(item)
         entries_in_group.update(groups)
+        for group in groups:
+            matches_in_group[group] += item.decision.match_count
     for group in Group:
-        yield from _group(group, entries_in_group[group], headings[group])
+        yield from _group(
+            group, entries_in_group[group], matches_in_group[group], headings[group]
+        )
 
 
 def _group(
-    group: Group, count: int, headings: dict[_HeadingKey, list[ShownLogEntry]]
+    group: Group,
+    count: int,
+    matches: int,
+    headings: dict[_HeadingKey, list[ShownLogEntry]],
 ) -> Iterator[str]:
-    title = f'{html.escape(group.value)} <span class="count">{count}</span>'
+    title = (
+        f'{html.escape(group.value)} <span class="count">{count}</span>'
+        f'<span class="matches">{_plural(matches, "match")}</span>'
+    )
     css_class = f"group {_GROUP_CLASS[group]}"
     if group in _FOLDABLE:
         yield f'<details class="{css_class}" open>'
@@ -203,7 +219,14 @@ def _group(
     ordered = sorted(headings.items(), key=lambda entry: _rank(entry[0][0]))
     for (source, value), items in ordered:
         label = html.escape(_label(source, value))
-        yield f"<h3>{label} ({len(items)})</h3>"
+        entries = _plural(len(items), "log entry")
+        found = sum(
+            match.count
+            for item in items
+            for match in item.decision.matches
+            if (match.source, match.value) == (source, value)
+        )
+        yield f"<h3>{label} ({entries}, {_plural(found, 'match')})</h3>"
         yield '<div class="lines">'
         for item in items:
             yield _log_entry(item)
@@ -242,10 +265,23 @@ def _log_entry(item: ShownLogEntry) -> str:
         )
     else:
         button = '<span class="fold"></span>'
+    count = item.decision.match_count
+    number = (
+        f'<span class="match-count" title="{_plural(count, "match")}">{count}</span>'
+    )
     return (
-        f'<div class="entry" title="{where}">{button}'
+        f'<div class="entry" title="{where}">{button}{number}'
         f'<div class="entry-lines">{"".join(lines)}</div></div>'
     )
+
+
+def _plural(number: int, noun: str) -> str:
+    """Write a number with its noun, such as ``1 match`` or ``3 matches``."""
+    if number == 1:
+        return f"{number} {noun}"
+    if noun.endswith("entry"):
+        return f"{number} {noun[:-1]}ies"
+    return f"{number} {noun}es" if noun.endswith("ch") else f"{number} {noun}s"
 
 
 def _marked(text: str, decision: Decision) -> str:
@@ -403,6 +439,13 @@ section.group, details.group { border-left-width: 6px; }
   display: inline-block; min-width: 1.6em; margin-left: 0.3rem; padding: 0 0.5em;
   border-radius: 999px; color: #fff; font-size: 0.85rem; text-align: center;
   vertical-align: 0.1em;
+}
+.matches {
+  margin-left: 0.5rem; font-size: 0.95rem; font-weight: normal; color: var(--muted);
+}
+.match-count {
+  flex: none; min-width: 2.2em; padding: 3px 4px 0 0; text-align: right;
+  font-size: 0.75rem; color: var(--muted);
 }
 .critical .count { background: var(--critical); }
 .static .count { background: var(--static); }

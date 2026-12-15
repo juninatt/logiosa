@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The summary states the log lines and the log entries read, and the count
   outside the time period counts log entries.
+- Each group and the summary state the flagged log entries, the log entries
+  with at least one match, and their matches; each shown log entry states
+  its number of matches, and each value matched more than once its count.
 
 ## [1.0.0] - 2026-12-14
 

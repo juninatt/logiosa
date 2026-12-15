@@ -180,17 +180,15 @@ def test_keyword_in_a_continuation_line_lifts_the_log_entry(folder: Path) -> Non
     assert any("show timeout" in line for line in block)
 
 
-@NOT_BUILT
 def test_every_occurrence_of_a_keyword_is_counted_as_a_match(folder: Path) -> None:
     output = _scan(folder, str(folder / "stack_traces.txt"))
 
     block = _entry(output, "stack_traces.txt:6-8")
-    assert any("must_show overheated" in line for line in block)
+    assert any("must_show overheated (3)" in line for line in block)
     # Three times overheated, and the effective log level WARN.
     assert any("matches: 4" in line for line in block)
 
 
-@NOT_BUILT
 def test_embedded_log_level_is_found_in_continuation_lines(folder: Path) -> None:
     output = _scan(folder, str(folder / "stack_traces.txt"))
 
@@ -379,7 +377,6 @@ def test_changed_log_format_mid_file_is_found_as_a_long_log_entry(
 # twice; every tenth, from job 005, is WARN; the rest are INFO.
 
 
-@NOT_BUILT
 def test_flagged_log_entries_and_matches_are_counted(folder: Path) -> None:
     output = _scan(folder, str(folder / "many_entries.txt"))
 
@@ -388,7 +385,6 @@ def test_flagged_log_entries_and_matches_are_counted(folder: Path) -> None:
     assert "Selected by show_log_levels: 12 flagged log entries, 12 matches" in output
 
 
-@NOT_BUILT
 def test_time_period_reads_whole_log_entries_among_many(folder: Path) -> None:
     # 08:15:00 to 08:29:59 holds job 030 to job 059.
     output = _scan(

@@ -434,8 +434,10 @@ def test_lo_ui_time_period_never_hides_a_log_line_without_a_readable_timestamp(
     assert 'a.log:6"' in unfolded
     assert summary == [
         "Read 8 log lines in 8 log entries from 1 file: "
-        "0 critical findings, 2 static findings, "
-        "0 findings, 0 selected by show_log_levels.",
+        "Critical findings: 0 flagged log entries, 0 matches; "
+        "Static findings: 2 flagged log entries, 2 matches; "
+        "Findings: 0 flagged log entries, 0 matches; "
+        "Selected by show_log_levels: 0 flagged log entries, 0 matches.",
         "Outside the time period --from 23:59:59.999999: 1 critical finding, "
         "3 static findings, 2 other log entries.",
     ]
@@ -544,7 +546,7 @@ def test_neither_ignore_nor_the_time_period_hides_a_log_file_that_lacks_its_end(
     assert result.exit_code == 0, result.output
     output = result.output.splitlines()
     assert f"  a.log:2  {lines[1]}" in output
-    assert "Static findings (1)" in output
+    assert "Static findings (1 flagged log entry, 1 match)" in output
 
 
 # Log entries over several log lines: the whole log entry is always shown

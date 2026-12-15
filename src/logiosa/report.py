@@ -6,8 +6,12 @@ four groups of shown log entries, and a summary. Every group is written,
 also when it is empty, so an empty group is never mistaken for a missing
 one. A log entry is written with its file and line numbers and its first
 log line, then each continuation line after ``    | ``, so the log's own
-lines are told apart from the lines ``matched:`` and ``conflict:``. With a
-time period, the summary always states how many critical findings, static
+lines are told apart from the lines ``matched:``, ``matches:`` and
+``conflict:``. Each group and the summary state the flagged log entries,
+the log entries with at least one match, and their matches, each place a
+keyword, a static rule or ``show_log_levels`` matches. A log entry counts
+once, in the first group it belongs to, with all its matches. With a time
+period, the summary always states how many critical findings, static
 findings and other log entries lay outside it.
 
 With an HTML report, the terminal shows only what must be seen at once:
@@ -42,7 +46,7 @@ def render(result: ScanResult, warnings: Sequence[str]) -> Iterator[str]:
         yield ""
     for group in Group:
         shown = result.groups[group]
-        yield f"{group.value} ({len(shown)})"
+        yield f"{group.value} ({_group_counts(shown)})"
         if not shown:
             yield "  none"
         for item in shown:
@@ -104,23 +108,29 @@ def _log_entry(item: ShownLogEntry) -> Iterator[str]:
     for line in entry.lines[1:]:
         yield f"{CONTINUATION}{line.text}"
     yield f"    matched: {_matches(decision.matches)}"
+    yield f"    matches: {decision.match_count}"
     if decision.conflicts:
         yield f"    conflict: {_matches(decision.conflicts)}"
 
 
 def _matches(matches: Sequence[Match]) -> str:
-    return ", ".join(
-        match.source if match.value is None else f"{match.source} {match.value}"
-        for match in matches
-    )
+    return ", ".join(_match(match) for match in matches)
+
+
+def _match(match: Match) -> str:
+    text = match.source if match.value is None else f"{match.source} {match.value}"
+    return text if match.count == 1 else f"{text} ({match.count})"
+
+
+def _group_counts(shown: Sequence[ShownLogEntry]) -> str:
+    """State the flagged log entries of a group and all their matches."""
+    matches = sum(item.decision.match_count for item in shown)
+    return f"{_count(len(shown), 'flagged log entry')}, {_count(matches, 'match')}"
 
 
 def _summary(result: ScanResult) -> str:
     counts = [
-        _count(len(result.groups[Group.CRITICAL_FINDINGS]), "critical finding"),
-        _count(len(result.groups[Group.STATIC_FINDINGS]), "static finding"),
-        _count(len(result.groups[Group.FINDINGS]), "finding"),
-        f"{len(result.groups[Group.SHOW_LOG_LEVELS])} selected by show_log_levels",
+        f"{group.value}: {_group_counts(result.groups[group])}" for group in Group
     ]
     if result.incomplete:
         counts.insert(
@@ -129,7 +139,7 @@ def _summary(result: ScanResult) -> str:
     return (
         f"Read {_count(result.log_lines_read, 'log line')} in "
         f"{_count(result.log_entries_read, 'log entry')} from "
-        f"{_count(len(result.files), 'file')}: {', '.join(counts)}."
+        f"{_count(len(result.files), 'file')}: {'; '.join(counts)}."
     )
 
 
@@ -145,5 +155,10 @@ def _outside(outside: OutsidePeriod) -> str:
 def _count(number: int, noun: str) -> str:
     if number == 1:
         return f"{number} {noun}"
-    plural = f"{noun[:-1]}ies" if noun.endswith("entry") else f"{noun}s"
+    if noun.endswith("entry"):
+        plural = f"{noun[:-1]}ies"
+    elif noun.endswith("ch"):
+        plural = f"{noun}es"
+    else:
+        plural = f"{noun}s"
     return f"{number} {plural}"
