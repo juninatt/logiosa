@@ -6,8 +6,8 @@ The test log files in ``tests/fixtures/entries`` are invented and have the
 same form as the log files the tool is made for: a timestamp with
 microseconds, a device name, a process and an effective log level.
 
-These tests describe the proposed behaviour before it is built. Each one
-that needs log entries is marked as an expected failure; the mark is
+The tests were written before the behaviour was built. Each one that
+needs behaviour not built yet is marked as an expected failure; the mark is
 removed when the behaviour is built and the test passes.
 """
 
@@ -19,6 +19,9 @@ import pytest
 from typer.testing import CliRunner
 
 from logiosa.cli import app
+from logiosa.entries import EntryJoiner, LogEntry
+from logiosa.io import IncompleteInput, LogLine
+from logiosa.rules import EntryStartRule
 
 FIXTURES = Path(__file__).parent / "fixtures" / "entries"
 
@@ -74,10 +77,59 @@ def _write(folder: Path, name: str, text: str | bytes) -> Path:
     return path
 
 
+# Joining log lines into log entries
+
+
+def _lines(*texts: str) -> list[LogLine]:
+    return [LogLine(text, "a.log", n) for n, text in enumerate(texts, start=1)]
+
+
+def test_a_log_line_that_matches_entry_start_begins_a_log_entry() -> None:
+    joiner = EntryJoiner(EntryStartRule(r"\d{4}-"))
+
+    entries = list(joiner.join(_lines("2026-a", "  b", "  c", "2026-d")))
+
+    assert [e.place for e in entries if isinstance(e, LogEntry)] == [
+        "a.log:1-3",
+        "a.log:4",
+    ]
+    first = entries[0]
+    assert isinstance(first, LogEntry)
+    assert first.text == "2026-a\n  b\n  c"
+
+
+def test_entry_start_is_matched_at_the_start_of_the_log_line() -> None:
+    joiner = EntryJoiner(EntryStartRule("2026"))
+
+    entries = list(joiner.join(_lines("2026 a", "retry at 2026 b")))
+
+    assert len(entries) == 1
+
+
+def test_without_entry_start_every_log_line_is_a_log_entry() -> None:
+    entries = list(EntryJoiner(None).join(_lines("a", "  b")))
+
+    assert [e.place for e in entries if isinstance(e, LogEntry)] == [
+        "a.log:1",
+        "a.log:2",
+    ]
+
+
+def test_incomplete_input_comes_after_the_log_entry_before_it() -> None:
+    incomplete = IncompleteInput("a.log", 2, "the gzip data ends early")
+    items: list[LogLine | IncompleteInput] = [*_lines("2026-a", "  b"), incomplete]
+
+    joined = list(EntryJoiner(EntryStartRule(r"\d{4}-")).join(items))
+
+    assert len(joined) == 2
+    assert isinstance(joined[0], LogEntry)
+    assert joined[0].place == "a.log:1-2"
+    assert joined[1] is incomplete
+
+
 # Where a log entry begins and ends
 
 
-@NOT_BUILT
 def test_stack_trace_is_one_log_entry_shown_with_all_its_log_lines(
     folder: Path,
 ) -> None:
@@ -91,14 +143,12 @@ def test_stack_trace_is_one_log_entry_shown_with_all_its_log_lines(
         assert f"stack_traces.txt:{line_no}  " not in output
 
 
-@NOT_BUILT
 def test_summary_states_log_lines_and_log_entries(folder: Path) -> None:
     output = _scan(folder, str(folder / "stack_traces.txt"))
 
     assert "Read 14 log lines in 7 log entries from 1 file" in output
 
 
-@NOT_BUILT
 def test_continuation_lines_are_not_checked_for_log_level_or_timestamp(
     folder: Path,
 ) -> None:
@@ -108,7 +158,6 @@ def test_continuation_lines_are_not_checked_for_log_level_or_timestamp(
     assert "missing_log_level" not in output
 
 
-@NOT_BUILT
 def test_log_lines_before_the_first_log_entry_form_one_of_their_own(
     folder: Path,
 ) -> None:
@@ -123,7 +172,6 @@ def test_log_lines_before_the_first_log_entry_form_one_of_their_own(
 # Matching in the whole log entry
 
 
-@NOT_BUILT
 def test_keyword_in_a_continuation_line_lifts_the_log_entry(folder: Path) -> None:
     output = _scan(folder, str(folder / "stack_traces.txt"))
 
@@ -152,7 +200,6 @@ def test_embedded_log_level_is_found_in_continuation_lines(folder: Path) -> None
     assert any("matches: 2" in line for line in block)
 
 
-@NOT_BUILT
 def test_show_log_levels_selects_by_the_first_log_line(folder: Path) -> None:
     output = _scan(folder, str(folder / "stack_traces.txt"))
 
@@ -161,7 +208,6 @@ def test_show_log_levels_selects_by_the_first_log_line(folder: Path) -> None:
     assert any("sensor 4 drifting" in line for line in block)
 
 
-@NOT_BUILT
 def test_ignore_on_the_first_log_line_hides_a_log_entry_without_other_matches(
     folder: Path,
 ) -> None:
@@ -173,7 +219,6 @@ def test_ignore_on_the_first_log_line_hides_a_log_entry_without_other_matches(
 # The time period
 
 
-@NOT_BUILT
 def test_log_entry_outside_the_time_period_is_left_out_whole(folder: Path) -> None:
     output = _scan(folder, str(folder / "period.txt"), "--to", "08:59:58")
 
@@ -181,7 +226,6 @@ def test_log_entry_outside_the_time_period_is_left_out_whole(folder: Path) -> No
     assert "at quillon.Spool.rotate" not in output
 
 
-@NOT_BUILT
 def test_log_entry_inside_the_time_period_is_read_whole(folder: Path) -> None:
     output = _scan(folder, str(folder / "period.txt"), "--from", "08:59:59")
 
@@ -192,7 +236,6 @@ def test_log_entry_inside_the_time_period_is_read_whole(folder: Path) -> None:
 # Damaged log lines and the end of the log file
 
 
-@NOT_BUILT
 def test_last_log_line_without_line_ending_is_found_in_its_log_entry(
     folder: Path,
 ) -> None:
@@ -205,7 +248,6 @@ def test_last_log_line_without_line_ending_is_found_in_its_log_entry(
     assert any("interrupted_log_line" in line for line in block)
 
 
-@NOT_BUILT
 def test_end_of_log_keyword_in_a_continuation_line_counts(folder: Path) -> None:
     # The last log entry begins at 13:40, long before 23:55, so only the
     # keyword on its last continuation line shows that the log file is whole.
@@ -214,7 +256,6 @@ def test_end_of_log_keyword_in_a_continuation_line_counts(folder: Path) -> None:
     assert "missing_end_of_file" not in output
 
 
-@NOT_BUILT
 def test_missing_end_of_file_is_found_on_the_last_log_entry(folder: Path) -> None:
     # The log request at 13:10 came long before the last log entry at 13:40.
     output = _scan(folder, str(folder / "missing_end.txt"))
@@ -223,7 +264,6 @@ def test_missing_end_of_file_is_found_on_the_last_log_entry(folder: Path) -> Non
     assert any("missing_end_of_file" in line for line in block)
 
 
-@NOT_BUILT
 def test_interrupted_continuation_line_deep_in_a_log_entry_is_found(
     folder: Path,
 ) -> None:
@@ -241,7 +281,6 @@ def test_interrupted_continuation_line_deep_in_a_log_entry_is_found(
 # of 450 log lines with overheated on its last log line.
 
 
-@NOT_BUILT
 def test_log_entry_of_exactly_the_limit_is_not_flagged(folder: Path) -> None:
     output = _scan(folder, str(folder / "long_entries.txt"))
 
@@ -272,38 +311,45 @@ def test_keyword_on_the_last_of_450_log_lines_is_found(folder: Path) -> None:
     assert any("coil overheated" in line for line in block)
 
 
-@NOT_BUILT
 def test_long_log_entries_are_counted_as_log_entries(folder: Path) -> None:
     output = _scan(folder, str(folder / "long_entries.txt"))
 
     assert "Read 854 log lines in 6 log entries from 1 file" in output
 
 
+def _long_log_entry_rule(folder: Path, setting: str) -> None:
+    """Set the static rule long_log_entry in filtering_rules.yaml."""
+    rules = folder / "filtering_rules.yaml"
+    lines = [
+        line
+        for line in rules.read_text(encoding="utf-8").splitlines()
+        if "long_log_entry" not in line
+    ]
+    lines.append(f"  long_log_entry: {setting}")
+    rules.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 @NOT_BUILT
 def test_limit_is_read_from_filtering_rules_yaml(folder: Path) -> None:
-    rules = folder / "filtering_rules.yaml"
-    text = rules.read_text(encoding="utf-8")
-    rules.write_text(text.replace("max_lines: 200", "max_lines: 450"), "utf-8")
+    _long_log_entry_rule(folder, "{critical: true, max_lines: 450}")
 
     output = _scan(folder, str(folder / "long_entries.txt"))
 
-    assert "long_log_entry" not in output
+    block = _entry(output, "long_entries.txt:404-853")
+    assert any("must_show overheated" in line for line in block)
+    assert not any("long_log_entry" in line for line in block)
 
 
 @NOT_BUILT
 def test_missing_limit_means_200(folder: Path) -> None:
-    rules = folder / "filtering_rules.yaml"
-    text = rules.read_text(encoding="utf-8")
-    rules.write_text(text.replace(", max_lines: 200", ""), "utf-8")
+    _long_log_entry_rule(folder, "{critical: true}")
 
     output = _scan(folder, str(folder / "long_entries.txt"))
 
-    assert not any(
-        "long_log_entry" in line for line in _entry(output, "long_entries.txt:2-201")
-    )
-    assert any(
-        "long_log_entry" in line for line in _entry(output, "long_entries.txt:202-402")
-    )
+    at_limit = _entry(output, "long_entries.txt:2-201")
+    over_limit = _entry(output, "long_entries.txt:202-402")
+    assert not any("long_log_entry" in line for line in at_limit)
+    assert any("long_log_entry" in line for line in over_limit)
 
 
 # A log format changed mid-file (format_change.txt)
@@ -360,7 +406,6 @@ def test_time_period_reads_whole_log_entries_among_many(folder: Path) -> None:
 # The HTML report
 
 
-@NOT_BUILT
 def test_html_report_shows_every_log_line_of_a_log_entry(folder: Path) -> None:
     report = folder / "report.html"
     _scan(folder, str(folder / "stack_traces.txt"), "--html", str(report))

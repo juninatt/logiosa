@@ -299,3 +299,44 @@ files dropped onto the page.
 - The report is shown in a frame without access to the page, filled with
   the report's own HTML, so it works the same as the file `lo scan --html`
   writes.
+
+## D-023 Log lines are joined into log entries by entry_start (2026-12-15)
+
+**Decision:** A log entry is the first log line of a message and every
+continuation line after it, such as the lines of a stack trace. The
+`entry_start` rule in `log_format.yaml` holds a regular expression matched
+at the start of each log line; a log line it matches begins a log entry,
+and every other log line belongs to the log entry before it. Log lines
+before the first match in a file form a log entry of their own. Every
+mechanism that selects or hides decides whole log entries:
+
+- the effective log level and the timestamp are read from the first log
+  line, and only the first log line is checked by `missing_log_level`,
+  `invalid_log_level` and `invalid_timestamp`;
+- the keyword lists, the `log_request` list and `embedded_log_level`
+  search every log line of the log entry;
+- `interrupted_log_line` checks every log line, and a timestamp of the
+  form of the first log line anywhere on a continuation line counts as a
+  second timestamp;
+- `show_log_levels` and the time period go by the first log line, so a log
+  entry is read whole or not at all;
+- `missing_end_of_file` is checked on the last log entry of a file.
+
+A log entry is shown with all its log lines and its place as a range, such
+as `a.log:8-11`; the terminal writes each continuation line after `    | `.
+The summary states the log lines and the log entries read.
+
+**Why:** A stack trace is one message. Read line by line, every
+continuation line lacks a timestamp and a log level and would be a static
+finding, and a keyword in a "Caused by" line would lift only that line, out
+of its context. Format changes are not detected: they are seen when the
+report is read.
+
+**Consequences:**
+
+- Without `entry_start` every log line is a log entry of its own and a
+  warning says so, so `log_format.yaml` files written for version 1.0.0
+  keep working.
+- A continuation line that holds a timestamp of the same form, such as a
+  message quoting a time, is found as an interrupted log line.
+- A whole stack trace is held in memory while it is decided.

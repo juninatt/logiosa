@@ -39,6 +39,9 @@ effective_level:
   brackets: "[]"
 timestamp:
   word: 1
+# Every log line is a log entry of its own.
+entry_start:
+  pattern: '^'
 
 # Recognises the log request. Change only if the log format changes.
 log_request:
@@ -99,7 +102,8 @@ def test_writes_the_groups_in_order_with_matches_and_conflicts(folder: Path) -> 
         "  a.log:5  2026-01-01T08:00:05 quillon: [WARN] disk at 91 %",
         "    matched: show_log_levels WARN",
         "",
-        "Read 8 log lines from 1 file: 2 critical findings, 1 static finding, "
+        "Read 8 log lines in 8 log entries from 1 file: "
+        "2 critical findings, 1 static finding, "
         "1 finding, 1 selected by show_log_levels.",
     ]
 
@@ -265,10 +269,11 @@ def test_time_period_reads_only_the_log_lines_inside_it(folder: Path) -> None:
     shown = [line for line in lines if line.startswith("  a.log:")]
     assert [line.split()[0] for line in shown] == ["a.log:3", "a.log:4", "a.log:5"]
     assert lines[-2:] == [
-        "Read 8 log lines from 1 file: 0 critical findings, 1 static finding, "
+        "Read 8 log lines in 8 log entries from 1 file: "
+        "0 critical findings, 1 static finding, "
         "1 finding, 1 selected by show_log_levels.",
         "Outside the time period --from 08:00:03 --to 08:00:05: 2 critical "
-        "findings, 0 static findings, 3 other log lines.",
+        "findings, 0 static findings, 3 other log entries.",
     ]
 
 
@@ -327,7 +332,7 @@ def test_log_file_that_lacks_its_end_is_shown_whatever_the_time_period(
 
     assert "  a.log:8  2026-01-01T08:00:08 quillon: [INFO] ready" in lines
     assert lines[-1].endswith(
-        ": 2 critical findings, 1 static finding, 3 other log lines."
+        ": 2 critical findings, 1 static finding, 3 other log entries."
     )
 
 
@@ -343,4 +348,4 @@ def test_progress_is_reported_and_copies_are_shown_by_their_names(
 
     assert seen == [10_000, 12_000]
     assert result.files == [Path("a.log")]
-    assert {item.line.source for item in result.shown} == {"a.log"}
+    assert {item.entry.source for item in result.shown} == {"a.log"}

@@ -6,16 +6,18 @@ holds the same content as the terminal output, in the same order, after a
 short header: incomplete input, warnings, skipped files, the four groups
 and the summary.
 
-Within each group the log lines stand under a heading for each list or
+Within each group the log entries stand under a heading for each list or
 static rule and value that made them shown, such as ``must_show: TimeOut``.
 A heading stands in the group its list or static rule belongs to, so a log
-line stands in every group and under every heading it matches. A ``show``
+entry stands in every group and under every heading it matches. A ``show``
 keyword that ``ignore`` cancels is not a finding and gets no heading; the
-log line is shown for another reason, under that heading. What matched is
-coloured within the log line; an ``ignore`` keyword is struck through.
+log entry is shown for another reason, under that heading. A log entry is
+shown with every log line of it, and its file and line numbers appear when
+the pointer rests on it. What matched is coloured within the log entry; an
+``ignore`` keyword is struck through.
 
 Critical findings, static findings, warnings and incomplete input cannot be
-folded away. The search only marks log lines; it hides nothing.
+folded away. The search only marks log entries; it hides nothing.
 """
 
 import html
@@ -30,7 +32,7 @@ from logiosa import __version__
 from logiosa.filtering import Decision, Match
 from logiosa.report import summary
 from logiosa.rules import CriticalFlags
-from logiosa.scan import STATIC_RULE_SOURCES, Group, ScanResult, ShownLogLine
+from logiosa.scan import STATIC_RULE_SOURCES, Group, ScanResult, ShownLogEntry
 from logiosa.web_style import BASE_STYLE
 
 _SOURCE_ORDER = (
@@ -56,8 +58,8 @@ _GROUP_CLASS = {
 }
 
 _COUNTED_ONCE = (
-    "The summary counts each log line once, in the first group it belongs "
-    "to; in the groups above a log line stands under every heading it matches."
+    "The summary counts each log entry once, in the first group it belongs "
+    "to; in the groups above a log entry stands under every heading it matches."
 )
 
 
@@ -133,7 +135,7 @@ def heading_group(
     """Return the group a heading for one match stands in.
 
     Args:
-        match: One list or static rule that matched the log line.
+        match: One list or static rule that matched the log entry.
         decision: The decision the match belongs to.
         critical: The ``critical`` flag of each static rule.
 
@@ -155,10 +157,10 @@ _HeadingKey = tuple[str, str | None]
 
 
 def _groups(result: ScanResult, critical: CriticalFlags) -> Iterator[str]:
-    headings: dict[Group, dict[_HeadingKey, list[ShownLogLine]]] = {
+    headings: dict[Group, dict[_HeadingKey, list[ShownLogEntry]]] = {
         group: {} for group in Group
     }
-    lines_in_group: Counter[Group] = Counter()
+    entries_in_group: Counter[Group] = Counter()
     for item in result.shown:
         groups = set()
         for match in item.decision.matches:
@@ -170,13 +172,13 @@ def _groups(result: ScanResult, critical: CriticalFlags) -> Iterator[str]:
             in_heading = headings[group].setdefault(key, [])
             if not in_heading or in_heading[-1] is not item:
                 in_heading.append(item)
-        lines_in_group.update(groups)
+        entries_in_group.update(groups)
     for group in Group:
-        yield from _group(group, lines_in_group[group], headings[group])
+        yield from _group(group, entries_in_group[group], headings[group])
 
 
 def _group(
-    group: Group, count: int, headings: dict[_HeadingKey, list[ShownLogLine]]
+    group: Group, count: int, headings: dict[_HeadingKey, list[ShownLogEntry]]
 ) -> Iterator[str]:
     title = f'{html.escape(group.value)} <span class="count">{count}</span>'
     css_class = f"group {_GROUP_CLASS[group]}"
@@ -197,21 +199,21 @@ def _group(
         yield f"<h3>{label} ({len(items)})</h3>"
         yield '<div class="lines">'
         for item in items:
-            yield _log_line(item)
+            yield _log_entry(item)
         yield "</div>"
     yield "</details>" if group in _FOLDABLE else "</section>"
 
 
-def _log_line(item: ShownLogLine) -> str:
-    line = item.line
-    where = html.escape(f"{line.source}:{line.line_no}")
-    return (
-        f'<div class="line" title="{where}">{_marked(line.text, item.decision)}</div>'
-    )
+def _log_entry(item: ShownLogEntry) -> str:
+    """Return a log entry as HTML, every log line of it on a line of its own."""
+    entry = item.entry
+    where = html.escape(entry.place)
+    marked = _marked(entry.text, item.decision)
+    return f'<div class="line" title="{where}">{marked}</div>'
 
 
 def _marked(text: str, decision: Decision) -> str:
-    """Return the log line as HTML, with every match coloured."""
+    """Return the text of a log entry as HTML, with every match coloured."""
     marks = [
         (start, min(end, len(text)), _css_class(match.source), match)
         for match in (*decision.matches, *decision.ignored)

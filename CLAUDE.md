@@ -52,6 +52,14 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   Zip archives are read too, and byte-identical files are read once
   (`src/logiosa/io.py`). A file that cannot be read to the end is
   incomplete input, a static finding (D-014).
+- **Log entries:** the `entry_start` rule in `log_format.yaml` is a
+  regular expression matched at the start of a log line; a log line it
+  matches begins a log entry and every other log line, such as a line of a
+  stack trace, belongs to the log entry before it. Without it every log
+  line is a log entry of its own, with a warning. Everything below decides
+  whole log entries: log level and timestamp from the first log line,
+  keywords and embedded log levels in every log line (`src/logiosa/entries.py`,
+  D-023).
 - **Log level:** the effective log level, the log line's own log level, stands
   in square brackets directly after the first `: ` on the log line. Only
   the values in the `accepted_log_levels` list, such as ERROR, WARN, INFO

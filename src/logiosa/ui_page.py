@@ -127,6 +127,11 @@ def _rules(rules_path: Path, rules: FilteringRules | None) -> Iterator[str]:
         yield "<ul>"
         yield f"<li>Effective log level: <code>{html.escape(level)}</code></li>"
         yield f"<li>Timestamp: word {rules.timestamp.word}</li>"
+        if rules.entry_start is None:
+            yield "<li>Log entry start: none; every log line is a log entry</li>"
+        else:
+            pattern = html.escape(rules.entry_start.pattern)
+            yield f"<li>Log entry start: <code>{pattern}</code></li>"
         yield "</ul>"
     yield (
         "<p>Change the rules in a text editor; they are read again at the next "

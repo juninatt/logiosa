@@ -60,8 +60,11 @@ Both install the command `logiosa` and its short alias `lo`.
 Put a `filtering_rules.yaml` with your filter lists in the folder you run
 the command in, or name it with `--rules`. Next to it, `log_format.yaml`
 describes how your log files are written: where the log level and the
-timestamp stand, and which words recognise the log request that ends the
-log file of the day the logs were fetched.
+timestamp stand, how the first log line of a log entry begins, and which
+words recognise the log request that ends the log file of the day the logs
+were fetched. Log lines that do not match `entry_start`, such as the lines
+of a stack trace, belong to the log entry before them, and the log entry is
+decided and shown as a whole.
 
 ```
 effective_level:
@@ -69,6 +72,8 @@ effective_level:
   brackets: "[]"
 timestamp:
   word: 1
+entry_start:
+  pattern: '\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d'
 log_request:
   case_sensitive: true
   keywords: [logs-fetched]

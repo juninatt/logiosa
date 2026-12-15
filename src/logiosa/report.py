@@ -2,10 +2,13 @@
 
 The order is fixed:
 incomplete input, warnings from filtering_rules.yaml, skipped files, the
-four groups of shown log lines, and a summary. Every group is written, also
-when it is empty, so an empty group is never mistaken for a missing one.
-With a time period, the summary always states how many critical findings,
-static findings and other log lines lay outside it.
+four groups of shown log entries, and a summary. Every group is written,
+also when it is empty, so an empty group is never mistaken for a missing
+one. A log entry is written with its file and line numbers and its first
+log line, then each continuation line after ``    | ``, so the log's own
+lines are told apart from the lines ``matched:`` and ``conflict:``. With a
+time period, the summary always states how many critical findings, static
+findings and other log entries lay outside it.
 
 With an HTML report, the terminal shows only what must be seen at once:
 incomplete input, warnings, the summary and where the report was written.
@@ -15,7 +18,10 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 from logiosa.filtering import Match
-from logiosa.scan import Group, OutsidePeriod, ScanResult, ShownLogLine
+from logiosa.scan import Group, OutsidePeriod, ScanResult, ShownLogEntry
+
+CONTINUATION = "    | "
+"""What stands before each continuation line of a log entry."""
 
 
 def render(result: ScanResult, warnings: Sequence[str]) -> Iterator[str]:
@@ -40,7 +46,7 @@ def render(result: ScanResult, warnings: Sequence[str]) -> Iterator[str]:
         if not shown:
             yield "  none"
         for item in shown:
-            yield from _log_line(item)
+            yield from _log_entry(item)
         yield ""
     yield from summary(result)
 
@@ -92,9 +98,11 @@ def _incomplete_and_warnings(
         yield ""
 
 
-def _log_line(item: ShownLogLine) -> Iterator[str]:
-    line, decision = item.line, item.decision
-    yield f"  {line.source}:{line.line_no}  {line.text}"
+def _log_entry(item: ShownLogEntry) -> Iterator[str]:
+    entry, decision = item.entry, item.decision
+    yield f"  {entry.place}  {entry.first.text}"
+    for line in entry.lines[1:]:
+        yield f"{CONTINUATION}{line.text}"
     yield f"    matched: {_matches(decision.matches)}"
     if decision.conflicts:
         yield f"    conflict: {_matches(decision.conflicts)}"
@@ -119,7 +127,8 @@ def _summary(result: ScanResult) -> str:
             0, _count(len(result.incomplete), "file") + " with incomplete input"
         )
     return (
-        f"Read {_count(result.log_lines_read, 'log line')} from "
+        f"Read {_count(result.log_lines_read, 'log line')} in "
+        f"{_count(result.log_entries_read, 'log entry')} from "
         f"{_count(len(result.files), 'file')}: {', '.join(counts)}."
     )
 
@@ -128,10 +137,13 @@ def _outside(outside: OutsidePeriod) -> str:
     counts = [
         _count(outside.critical_findings, "critical finding"),
         _count(outside.static_findings, "static finding"),
-        _count(outside.other_log_lines, "other log line"),
+        _count(outside.other_log_entries, "other log entry"),
     ]
     return f"Outside the time period {outside.period.text}: {', '.join(counts)}."
 
 
 def _count(number: int, noun: str) -> str:
-    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
+    if number == 1:
+        return f"{number} {noun}"
+    plural = f"{noun[:-1]}ies" if noun.endswith("entry") else f"{noun}s"
+    return f"{number} {plural}"

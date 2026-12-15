@@ -5,6 +5,7 @@ import pytest
 from logiosa.rules import (
     CriticalFlags,
     EffectiveLevelRule,
+    EntryStartRule,
     KeywordList,
     RulesError,
     TimestampRule,
@@ -45,6 +46,9 @@ effective_level:
 # Where the timestamp stands. Change only if the log format changes.
 timestamp:
   word: 1
+# Every log line is a log entry of its own.
+entry_start:
+  pattern: '^'
 
 # Recognises the log request. Change only if the log format changes.
 log_request:
@@ -286,8 +290,8 @@ def test_log_format_file_that_is_not_a_set_of_names_stops(tmp_path: Path) -> Non
     message = _load_error(tmp_path, VALID, "- effective_level\n")
 
     assert message.endswith(
-        "the file: must hold the names effective_level, timestamp and "
-        "log_request, each followed by a colon"
+        "the file: must hold the names effective_level, timestamp, "
+        "entry_start and log_request, each followed by a colon"
     )
 
 
@@ -504,3 +508,57 @@ def test_show_log_levels_may_hold_a_value_that_is_not_accepted(
     assert load_filtering_rules(_write(tmp_path, text)).rules.show_log_levels == (
         "warn",
     )
+
+
+# The entry_start rule in log_format.yaml
+
+_NO_ENTRY_START = FORMAT.replace(
+    "# Every log line is a log entry of its own.\nentry_start:\n  pattern: '^'\n", ""
+)
+
+
+def test_reads_the_entry_start_rule(tmp_path: Path) -> None:
+    log_format = FORMAT.replace("pattern: '^'", r"pattern: '\d{4}-\d\d-\d\dT'")
+
+    loaded = load_filtering_rules(_write(tmp_path, VALID, log_format))
+
+    assert loaded.rules.entry_start == EntryStartRule(r"\d{4}-\d\d-\d\dT")
+    assert not any("entry_start" in warning for warning in loaded.warnings)
+
+
+def test_missing_entry_start_makes_every_log_line_an_entry_with_a_warning(
+    tmp_path: Path,
+) -> None:
+    assert "entry_start" not in _NO_ENTRY_START
+
+    loaded = load_filtering_rules(_write(tmp_path, VALID, _NO_ENTRY_START))
+
+    assert loaded.rules.entry_start is None
+    assert (
+        "log_format.yaml: entry_start is missing; every log line is a log entry "
+        "of its own"
+    ) in loaded.warnings
+
+
+def test_entry_start_that_is_not_a_regular_expression_stops(tmp_path: Path) -> None:
+    log_format = FORMAT.replace("pattern: '^'", "pattern: '(unclosed'")
+
+    message = _load_error(tmp_path, VALID, log_format)
+
+    assert "entry_start > pattern: is not a valid regular expression" in message
+
+
+@pytest.mark.parametrize(
+    ("entry_start", "expected"),
+    [
+        ("entry_start:\n  pattern: ''\n", "entry_start > pattern: must not be empty"),
+        ("entry_start:\n  regex: 'x'\n", "entry_start > regex: unknown name; the "),
+        ("entry_start: x\n", "entry_start: must have pattern under it"),
+    ],
+)
+def test_misshapen_entry_start_stops(
+    tmp_path: Path, entry_start: str, expected: str
+) -> None:
+    log_format = _NO_ENTRY_START + entry_start
+
+    assert expected in _load_error(tmp_path, VALID, log_format)

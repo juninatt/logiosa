@@ -147,6 +147,24 @@ class LogLevelFinder:
             return LogLevels(None, value, None, values, span, spans)
         return LogLevels(value, value, span, values, span, spans)
 
+    def find_embedded(
+        self, text: str
+    ) -> tuple[tuple[str, ...], tuple[tuple[int, int], ...]]:
+        """Find the embedded log levels on a continuation line of a log entry.
+
+        A continuation line has no place where the effective log level
+        belongs, so every value from ``accepted_log_levels`` on it, as a
+        whole word in any letter case, is an embedded log level.
+
+        Args:
+            text: The continuation line without its line ending.
+
+        Returns:
+            Every embedded log level as written, and where each stands on
+            the log line.
+        """
+        return self._embedded(text, 0, len(text))
+
     def _value_and_span(
         self, text: str
     ) -> tuple[str | None, tuple[int, int] | None, bool]:

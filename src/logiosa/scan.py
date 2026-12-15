@@ -1,17 +1,20 @@
-"""Running the filter over the input and sorting the shown log lines.
+"""Running the filter over the input and sorting the shown log entries.
 
-Every log line is read once and decided at once; only the shown log lines
-are kept, each in the first group it belongs to, and all of them in the
-order read, for the HTML report.
+The log lines of each file are joined into log entries by the
+``entry_start`` rule. Every log entry is read once and decided at once;
+only the shown log entries are kept, each in the first group it belongs
+to, and all of them in the order read, for the HTML report.
 Incomplete input is kept apart, because it is written before everything
-else. A log line outside the time period is not kept, only counted, so the
+else. A log entry outside the time period is not kept, only counted, so the
 report can say how many critical findings and static findings lay outside
-it. A log line without a readable timestamp is never outside.
+it. Whether a log entry lies outside is decided by the timestamp of its
+first log line, so a log entry is read whole or not at all. A log entry
+without a readable timestamp is never outside.
 
-The last log line of each file is decided only when the file has been read,
-because a log file that lacks its end is found on its last log line. That
-finding belongs to the file, not to a time of day, so it is shown whatever
-the time period.
+The last log entry of each file is decided only when the file has been
+read, because a log file that lacks its end is found on its last log entry.
+That finding belongs to the file, not to a time of day, so it is shown
+whatever the time period.
 """
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -20,6 +23,7 @@ from enum import Enum
 from pathlib import Path
 
 from logiosa.end_of_file import MISSING, EndOfFile
+from logiosa.entries import EntryJoiner, LogEntry
 from logiosa.filtering import Decision, LogLineFilter
 from logiosa.io import (
     IncompleteInput,
@@ -48,7 +52,7 @@ STATIC_RULE_SOURCES = frozenset(
 
 
 class Group(Enum):
-    """The groups the shown log lines are written in, in this order."""
+    """The groups the shown log entries are written in, in this order."""
 
     CRITICAL_FINDINGS = "Critical findings"
     STATIC_FINDINGS = "Static findings"
@@ -57,33 +61,33 @@ class Group(Enum):
 
 
 @dataclass(frozen=True, slots=True)
-class ShownLogLine:
-    """A log line that is shown, with the reasons.
+class ShownLogEntry:
+    """A log entry that is shown, with the reasons.
 
     Attributes:
-        line: The log line as read, with its file and line number.
+        entry: The log entry as read, with its file and line numbers.
         decision: Why it is shown, and any conflict with ``ignore``.
     """
 
-    line: LogLine
+    entry: LogEntry
     decision: Decision
 
 
 @dataclass(slots=True)
 class OutsidePeriod:
-    """How many log lines lay outside the time period.
+    """How many log entries lay outside the time period.
 
     Attributes:
         period: The time period, as the user wrote it.
         critical_findings: Critical findings outside it.
         static_findings: Static findings outside it.
-        other_log_lines: Every other log line outside it.
+        other_log_entries: Every other log entry outside it.
     """
 
     period: TimePeriod
     critical_findings: int = 0
     static_findings: int = 0
-    other_log_lines: int = 0
+    other_log_entries: int = 0
 
 
 @dataclass(slots=True)
@@ -93,21 +97,24 @@ class ScanResult:
     Attributes:
         incomplete: Every file that could not be read to the end.
         skipped: Every file skipped because another file has the same bytes.
-        groups: The shown log lines of each group, in the order read.
-        shown: Every shown log line once, in the order read.
+        groups: The shown log entries of each group, in the order read.
+        shown: Every shown log entry once, in the order read.
         log_lines_read: How many log lines were read.
+        log_entries_read: How many log entries the log lines were joined
+            into.
         files: The files read, in the order read.
-        outside: How many log lines lay outside the time period, or None
+        outside: How many log entries lay outside the time period, or None
             when no time period was given.
     """
 
     incomplete: list[IncompleteInput] = field(default_factory=list)
     skipped: list[SkippedDuplicate] = field(default_factory=list)
-    groups: dict[Group, list[ShownLogLine]] = field(
+    groups: dict[Group, list[ShownLogEntry]] = field(
         default_factory=lambda: {group: [] for group in Group}
     )
-    shown: list[ShownLogLine] = field(default_factory=list)
+    shown: list[ShownLogEntry] = field(default_factory=list)
     log_lines_read: int = 0
+    log_entries_read: int = 0
     files: list[Path] = field(default_factory=list)
     outside: OutsidePeriod | None = None
 
@@ -115,7 +122,7 @@ class ScanResult:
 def scan(
     specs: Iterable[str], rules: FilteringRules, period: TimePeriod | None = None
 ) -> ScanResult:
-    """Read the input and decide every log line.
+    """Read the input and decide every log entry.
 
     Args:
         specs: Log files, directories and wildcard patterns.
@@ -123,8 +130,8 @@ def scan(
         period: The time period, or None to read every log line.
 
     Returns:
-        The incomplete input, the skipped files and the shown log lines in
-        their groups.
+        The incomplete input, the skipped files and the shown log entries
+        in their groups.
 
     Raises:
         InputError: If a path does not exist or a pattern matches no file.
@@ -140,7 +147,7 @@ def scan_files(
     names: Mapping[Path, str] | None = None,
     progress: Callable[[int], None] | None = None,
 ) -> ScanResult:
-    """Read a list of files and decide every log line.
+    """Read a list of files and decide every log entry.
 
     Args:
         files: The files to read, in order.
@@ -152,8 +159,8 @@ def scan_files(
             ``PROGRESS_STEP`` log lines and once at the end.
 
     Returns:
-        The incomplete input, the skipped files and the shown log lines in
-        their groups.
+        The incomplete input, the skipped files and the shown log entries
+        in their groups.
     """
     shown = dict(names or {})
 
@@ -170,37 +177,37 @@ def scan_files(
     if period is not None:
         result.outside = OutsidePeriod(period)
     log_line_filter = LogLineFilter(rules)
+    joiner = EntryJoiner(rules.entry_start)
     for path in paths:
         end = EndOfFile()
-        held: ShownLogLine | None = None
-        for item in _read(path, name(path)):
+        held: ShownLogEntry | None = None
+        for item in joiner.join(_read(path, name(path))):
             if isinstance(item, IncompleteInput):
                 result.incomplete.append(item)
                 continue
-            result.log_lines_read += 1
-            if progress is not None and result.log_lines_read % PROGRESS_STEP == 0:
-                progress(result.log_lines_read)
-            decision = log_line_filter.decide(
-                item.text,
-                broken_bytes=item.broken_bytes,
-                line_ending=item.line_ending,
-            )
+            before = result.log_lines_read
+            result.log_lines_read += len(item.lines)
+            result.log_entries_read += 1
+            steps = result.log_lines_read // PROGRESS_STEP
+            if progress is not None and steps > before // PROGRESS_STEP:
+                progress(steps * PROGRESS_STEP)
+            decision = log_line_filter.decide_entry(item.lines)
             end.see(decision.timestamp.time, log_request=decision.log_request)
             if held is not None:
                 _keep(result, held)
-            held = ShownLogLine(item, decision)
+            held = ShownLogEntry(item, decision)
         if held is not None:
             if end.lacks_end():
                 decision = log_line_filter.lacking_end(held.decision, MISSING)
-                held = ShownLogLine(held.line, decision)
+                held = ShownLogEntry(held.entry, decision)
             _keep(result, held)
     if progress is not None:
         progress(result.log_lines_read)
     return result
 
 
-def _keep(result: ScanResult, item: ShownLogLine) -> None:
-    """Put a decided log line in its group, or count it outside the period."""
+def _keep(result: ScanResult, item: ShownLogEntry) -> None:
+    """Put a decided log entry in its group, or count it outside the period."""
     decision = item.decision
     lacks_end = any(m.source == "missing_end_of_file" for m in decision.matches)
     outside = result.outside
@@ -212,14 +219,14 @@ def _keep(result: ScanResult, item: ShownLogLine) -> None:
 
 
 def group_of(decision: Decision) -> Group:
-    """Return the first group a shown log line belongs to.
+    """Return the first group a shown log entry belongs to.
 
     Args:
-        decision: The decision for a shown log line.
+        decision: The decision for a shown log entry.
 
     Returns:
         Critical findings first, then static findings, then findings, then
-        log lines that only ``show_log_levels`` selected.
+        log entries that only ``show_log_levels`` selected.
     """
     sources = {match.source for match in decision.matches}
     if decision.critical:
@@ -232,20 +239,20 @@ def group_of(decision: Decision) -> Group:
 
 
 def _is_outside(decision: Decision, period: TimePeriod) -> bool:
-    """Tell whether a log line has a readable timestamp outside the period."""
+    """Tell whether a log entry has a readable timestamp outside the period."""
     moment = decision.timestamp.time
     return moment is not None and not period.contains(moment.time())
 
 
 def _count_outside(outside: OutsidePeriod, decision: Decision) -> None:
-    """Count a log line outside the time period by what it would have been."""
+    """Count a log entry outside the time period by what it would have been."""
     group = group_of(decision) if decision.shown else None
     if group is Group.CRITICAL_FINDINGS:
         outside.critical_findings += 1
     elif group is Group.STATIC_FINDINGS:
         outside.static_findings += 1
     else:
-        outside.other_log_lines += 1
+        outside.other_log_entries += 1
 
 
 def _read(path: Path, name: str) -> Iterable[LogLine | IncompleteInput]:

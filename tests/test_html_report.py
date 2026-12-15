@@ -37,6 +37,9 @@ effective_level:
   brackets: "[]"
 timestamp:
   word: 1
+# Every log line is a log entry of its own.
+entry_start:
+  pattern: '^'
 log_request:
   case_sensitive: true
   keywords: [fetched]
@@ -58,7 +61,8 @@ LOG = f"""\
 """
 
 SUMMARY = (
-    "Read 10 log lines from 1 file: 3 critical findings, 2 static findings, "
+    "Read 10 log lines in 10 log entries from 1 file: "
+    "3 critical findings, 2 static findings, "
     "1 finding, 1 selected by show_log_levels."
 )
 
@@ -201,10 +205,10 @@ def test_what_matched_is_coloured_and_ignore_is_struck_through(folder: Path) -> 
     )
 
 
-def test_summary_says_each_log_line_is_counted_once(folder: Path) -> None:
+def test_summary_says_each_log_entry_is_counted_once(folder: Path) -> None:
     page = _report(folder)
 
-    assert "counts each log line once" in _section(page, "Summary")
+    assert "counts each log entry once" in _section(page, "Summary")
 
 
 # The header

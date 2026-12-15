@@ -43,6 +43,9 @@ effective_level:
   brackets: "[]"
 timestamp:
   word: 1
+# Every log line is a log entry of its own.
+entry_start:
+  pattern: '^'
 log_request:
   case_sensitive: true
   keywords: [fetched]
@@ -309,7 +312,8 @@ def test_dropped_file_is_analysed_and_the_report_is_served(server: UiServer) -> 
     assert state["report"] == 1
     assert state["lines_read"] == 3
     assert state["summary"] == [
-        "Read 3 log lines from 1 file: 1 critical finding, 0 static findings, "
+        "Read 3 log lines in 3 log entries from 1 file: "
+        "1 critical finding, 0 static findings, "
         "0 findings, 0 selected by show_log_levels."
     ]
     assert "sensor <mark" in page
@@ -432,10 +436,11 @@ def test_time_period_reads_only_the_log_lines_inside_it(server: UiServer) -> Non
     assert state["period"] == {"from": "08:00:02", "to": "", "error": None}
     assert state["report"] == 2
     assert state["summary"] == [
-        "Read 3 log lines from 1 file: 1 critical finding, 0 static findings, "
+        "Read 3 log lines in 3 log entries from 1 file: "
+        "1 critical finding, 0 static findings, "
         "0 findings, 0 selected by show_log_levels.",
         "Outside the time period --from 08:00:02: 0 critical findings, "
-        "0 static findings, 1 other log line.",
+        "0 static findings, 1 other log entry.",
     ]
     assert "<dt>Time period</dt><dd>--from 08:00:02</dd>" in report(server)
 

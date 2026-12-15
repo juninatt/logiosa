@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Log entries: the `entry_start` rule in `log_format.yaml` marks where a log
+  entry begins, and the log lines after it, such as a stack trace, belong
+  to it. Each log entry is decided and shown as a whole, with its place as
+  a range such as `a.log:8-11`.
+
+### Changed
+
+- The summary states the log lines and the log entries read, and the count
+  outside the time period counts log entries.
+
 ## [1.0.0] - 2026-12-14
 
 ### Added

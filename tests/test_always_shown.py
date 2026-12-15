@@ -56,6 +56,9 @@ effective_level:
   brackets: "[]"
 timestamp:
   word: 1
+# Every log line is a log entry of its own.
+entry_start:
+  pattern: '^'
 
 # Recognises the log request. Change only if the log format changes.
 log_request:
@@ -430,10 +433,11 @@ def test_lo_ui_time_period_never_hides_a_log_line_without_a_readable_timestamp(
     assert 'a.log:5"' in unfolded
     assert 'a.log:6"' in unfolded
     assert summary == [
-        "Read 8 log lines from 1 file: 0 critical findings, 2 static findings, "
+        "Read 8 log lines in 8 log entries from 1 file: "
+        "0 critical findings, 2 static findings, "
         "0 findings, 0 selected by show_log_levels.",
         "Outside the time period --from 23:59:59.999999: 1 critical finding, "
-        "3 static findings, 2 other log lines.",
+        "3 static findings, 2 other log entries.",
     ]
 
 
@@ -485,7 +489,7 @@ def test_log_line_without_a_readable_timestamp_is_never_outside_the_period(
 
     assert f"  a.log:1  {line}" in output
     assert output[-1].endswith(
-        ": 0 critical findings, 0 static findings, 0 other log lines."
+        ": 0 critical findings, 0 static findings, 0 other log entries."
     )
 
 
@@ -509,7 +513,7 @@ def test_critical_and_static_findings_outside_the_period_are_always_counted(
 
     assert output[-1] == (
         "Outside the time period --from 08:00: 1 critical finding, "
-        "1 static finding, 2 other log lines."
+        "1 static finding, 2 other log entries."
     )
 
 
@@ -566,7 +570,6 @@ def _scan_entries(tmp_path: Path, log_file: str, *args: str) -> str:
     return result.output
 
 
-@_ENTRIES_NOT_BUILT
 def test_must_show_in_a_continuation_line_shows_the_entry_that_ignore_matches(
     tmp_path: Path,
 ) -> None:
@@ -578,7 +581,6 @@ def test_must_show_in_a_continuation_line_shows_the_entry_that_ignore_matches(
     assert "conflict: ignore heartbeat" in critical
 
 
-@_ENTRIES_NOT_BUILT
 def test_embedded_log_level_in_a_continuation_line_is_shown_despite_ignore(
     tmp_path: Path,
 ) -> None:
@@ -589,7 +591,6 @@ def test_embedded_log_level_in_a_continuation_line_is_shown_despite_ignore(
     assert "retried, error cleared" in static
 
 
-@_ENTRIES_NOT_BUILT
 def test_log_lines_before_the_first_entry_are_always_shown(tmp_path: Path) -> None:
     output = _scan_entries(tmp_path, "cut_first_line.txt")
 
@@ -609,7 +610,6 @@ def test_long_log_entry_is_shown_although_ignore_matches_its_first_line(
     assert "conflict: ignore heartbeat" in critical
 
 
-@_ENTRIES_NOT_BUILT
 def test_must_show_after_a_changed_log_format_is_shown(tmp_path: Path) -> None:
     # Line 352 of format_change.txt holds overheated after the change.
     output = _scan_entries(tmp_path, "format_change.txt")
@@ -619,7 +619,6 @@ def test_must_show_after_a_changed_log_format_is_shown(tmp_path: Path) -> None:
     assert "sensor overheated" in critical
 
 
-@_ENTRIES_NOT_BUILT
 def test_missing_end_of_file_and_interrupted_line_in_a_long_last_entry(
     tmp_path: Path,
 ) -> None:
@@ -631,7 +630,6 @@ def test_missing_end_of_file_and_interrupted_line_in_a_long_last_entry(
     assert "interrupted_log_line" in critical
 
 
-@_ENTRIES_NOT_BUILT
 def test_critical_match_in_an_entry_outside_the_time_period_is_counted(
     tmp_path: Path,
 ) -> None:
