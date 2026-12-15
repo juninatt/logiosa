@@ -110,7 +110,9 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   page load. Dropped log files are kept in a temporary folder removed at
   stop and analysed together at every change; the fields From and To set
   the time period, and Save report downloads the report shown, never
-  during an analysis (`src/logiosa/ui.py`, `ui_workspace.py`,
+  during an analysis. The buttons Top, Left, Right and Bottom move the
+  Rules section; it starts at the top and the choice holds until the
+  server stops (`src/logiosa/ui.py`, `ui_workspace.py`,
   `ui_page.py`, D-022).
 - **Dynamic mode:** the keyword lists, `show_log_levels`, the `critical`
   flags and `max_lines` are changed in fields on the page of `lo ui`. Save

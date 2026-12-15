@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opens, and the search expands a log entry to show a hit.
 - `lo ui` has fields for the keyword lists, `show_log_levels`, the
   `critical` flags and `max_lines`, with Save rules and Undo changes.
+- `lo ui` moves the Rules section to the top, a column on the left or
+  right, or the bottom with the buttons in its heading; it starts at the
+  top.
 - `lo ui` can save the rules to `filtering_rules.yaml`: only the changed
   values are written, its comments and groups are kept, and a copy of the
   file as it was is kept in `rules_history/` next to it. Nothing is saved

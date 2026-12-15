@@ -22,7 +22,9 @@ Every address starts with ``/<key>/``:
 - ``GET  /<key>/rules`` the rules of filtering_rules.yaml as the fields on
   the page show them, as JSON;
 - ``POST /<key>/rules`` saves the fields, sent as JSON, to
-  filtering_rules.yaml and analyses again.
+  filtering_rules.yaml and analyses again;
+- ``POST /<key>/layout?rules=<position>`` moves the Rules section to the
+  top, left, right or bottom of the page until the server stops.
 """
 
 import json
@@ -120,7 +122,9 @@ class UiServer:
         """
         loaded, warnings, error = self.workspace.check_rules()
         rules = None if loaded is None else loaded.rules
-        return render_page(self.rules_path, rules, warnings, error)
+        return render_page(
+            self.rules_path, rules, warnings, error, self.workspace.rules_position
+        )
 
 
 class _Server(ThreadingHTTPServer):
@@ -176,6 +180,14 @@ class _Handler(BaseHTTPRequestHandler):
             self._take_file(workspace)
         elif route == "rules":
             self._save_rules(workspace)
+        elif route == "layout":
+            query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+            positions = query.get("rules", [])
+            if len(positions) == 1 and workspace.set_rules_position(positions[0]):
+                self._json(HTTPStatus.OK, workspace.state())
+            else:
+                message = "the position must be top, left, right or bottom"
+                self._json(HTTPStatus.BAD_REQUEST, {"message": message})
         else:
             self._not_found()
 

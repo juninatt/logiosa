@@ -152,6 +152,10 @@ you confirm it, and nothing is saved when the file has changed on disk
 since the page read it. `accepted_log_levels` and `log_format.yaml` are
 changed in a text editor; they are read again at every analysis.
 
+The buttons Top, Left, Right and Bottom in the heading of Rules move it
+above the log files, into a column along either side, or below the
+report. It starts at the top, and the choice holds until `lo ui` stops.
+
 ## Development
 
 ```

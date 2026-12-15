@@ -41,6 +41,8 @@ from logiosa.scan import scan_files
 from logiosa.static_rules import write_static_rules_or_warn
 
 _CHUNK = 1 << 20
+# Where the Rules section can stand on the page; the first is where it starts.
+RULES_POSITIONS = ("top", "left", "right", "bottom")
 _SEPARATORS = re.compile(r"[\\/]+")
 _UNSAFE = re.compile(r'[\x00-\x1f:*?"<>|]')
 _CHANGED = (
@@ -118,6 +120,7 @@ class Workspace:
         self._period: TimePeriod | None = None
         self._period_fields: tuple[str, str] = ("", "")
         self._period_error: str | None = None
+        self._rules_position = RULES_POSITIONS[0]
 
     def check_rules(self) -> tuple[LoadedRules | None, list[str], str | None]:
         """Read the rule files again, and keep their warnings for the page.
@@ -265,6 +268,27 @@ class Workspace:
         self.analyse()
         return {"saved": True, "copy": copy.name}
 
+    @property
+    def rules_position(self) -> str:
+        """Where the Rules section stands on the page: top, left, right or bottom."""
+        with self._lock:
+            return self._rules_position
+
+    def set_rules_position(self, position: str) -> bool:
+        """Move the Rules section on the page until the server stops.
+
+        Args:
+            position: ``top``, ``left``, ``right`` or ``bottom``.
+
+        Returns:
+            False, and nothing changed, when the position is not one of them.
+        """
+        if position not in RULES_POSITIONS:
+            return False
+        with self._lock:
+            self._rules_position = position
+        return True
+
     def analyse(self) -> None:
         """Analyse every dropped file, now or as soon as a running analysis ends."""
         with self._lock:
@@ -300,6 +324,7 @@ class Workspace:
                     "to": self._period_fields[1],
                     "error": self._period_error,
                 },
+                "rules_position": self._rules_position,
             }
 
     def report(self) -> str | None:

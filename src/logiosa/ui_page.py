@@ -19,6 +19,12 @@ to confirm, and says
 when the file has changed on disk. Undo changes sets the fields back to
 the rules last read.
 
+The buttons Top, Left, Right and Bottom in the heading of Rules move it
+above the log files, into a column along that side, or below the report.
+The server holds the choice until it stops, and the page carries it as a
+class on its body, so a reload shows it at once. On a narrow screen a side
+column stands at the top.
+
 Warnings, incomplete input, a mistake in a rule file and the files that
 could not be added stand in a red box at the top that cannot be closed or
 folded away; the files not added stay there until the next files are
@@ -38,6 +44,7 @@ from logiosa.rules import (
     KeywordList,
 )
 from logiosa.rules_form import HISTORY_FOLDER
+from logiosa.ui_workspace import RULES_POSITIONS
 from logiosa.web_style import BASE_STYLE
 
 
@@ -46,6 +53,7 @@ def render_page(
     rules: FilteringRules | None,
     warnings: Sequence[str],
     error: str | None,
+    rules_position: str = RULES_POSITIONS[0],
 ) -> str:
     """Return the page of ``lo ui``.
 
@@ -54,6 +62,8 @@ def render_page(
         rules: The rules read, or None when a rule file has a mistake.
         warnings: The warnings from reading the rule files.
         error: The message about the mistake, or None.
+        rules_position: Where the Rules section stands: ``top``, ``left``,
+            ``right`` or ``bottom``.
 
     Returns:
         The page as one HTML document.
@@ -63,11 +73,20 @@ def render_page(
         '<div id="alerts">',
         *alerts(warnings, [], error),
         "</div>",
+        '<div id="layout">',
+        '<div id="results">',
         _FILES,
         _REPORT,
-        *_rules(rules_path, rules),
+        "</div>",
+        *_rules(rules_path, rules, rules_position),
+        "</div>",
     ]
-    return _PAGE.format(body="\n".join(body), style=_STYLE, script=_SCRIPT)
+    return _PAGE.format(
+        body="\n".join(body),
+        style=_STYLE,
+        script=_SCRIPT,
+        position=html.escape(rules_position),
+    )
 
 
 def alerts(
@@ -101,9 +120,20 @@ def alerts(
         yield "</section>"
 
 
-def _rules(rules_path: Path, rules: FilteringRules | None) -> Iterator[str]:
+def _rules(
+    rules_path: Path, rules: FilteringRules | None, position: str
+) -> Iterator[str]:
     yield '<section id="rules">'
-    yield "<h2>Rules</h2>"
+    buttons = " ".join(
+        f'<button type="button" id="rules-at-{place}" '
+        f'aria-pressed="{str(place == position).lower()}" '
+        f'data-position="{place}">{place.capitalize()}</button>'
+        for place in RULES_POSITIONS
+    )
+    yield (
+        f'<h2>Rules <span class="positions" role="group" '
+        f'aria-label="Where the rules stand">{buttons}</span></h2>'
+    )
     yield "<dl>"
     yield f"<dt>Filter lists</dt><dd>{html.escape(str(rules_path))}</dd>"
     log_format = rules_path.parent / LOG_FORMAT_FILE
@@ -148,7 +178,7 @@ def _rule_fields(rules: FilteringRules) -> Iterator[str]:
         "separated by commas; a keyword with a comma is written in double "
         'quotes, such as <code>"retry, giving up"</code>.</p>'
     )
-    yield "<table>"
+    yield '<table class="rule-fields">'
     yield (
         "<tr><th>List</th><th>case_sensitive</th><th>match_part_of_words</th>"
         "<th>Keywords</th></tr>"
@@ -286,7 +316,7 @@ _PAGE = """\
 <title>Logiosa</title>
 <style>{style}</style>
 </head>
-<body>
+<body class="rules-{position}">
 {body}
 <script>{script}</script>
 </body>
@@ -343,6 +373,38 @@ textarea.invalid { border: 2px solid var(--alert); }
 #rules-status { color: var(--muted); margin-left: 0.5rem; }
 #rules-status.unsaved { color: var(--alert); font-weight: 600; }
 #rules .alert h3 { margin-top: 0; }
+#layout { display: flex; flex-direction: column; }
+#results { min-width: 0; }
+#rules h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.positions { display: inline-flex; gap: 0.25rem; font-weight: normal; }
+.positions button { padding: 0.1rem 0.6rem; font-size: 0.85rem; }
+.positions button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+body.rules-top #rules, body.rules-left #rules { order: -1; }
+body.rules-left #layout, body.rules-right #layout {
+  flex-direction: row; align-items: flex-start; gap: 1rem;
+}
+body.rules-left #results, body.rules-right #results { flex: 1; }
+body.rules-left #rules, body.rules-right #rules {
+  flex: 0 0 40%; min-width: 26rem; position: sticky; top: 0; max-height: 100vh;
+  overflow: auto;
+}
+body.rules-left .rule-fields tr, body.rules-right .rule-fields tr {
+  display: flex; flex-wrap: wrap;
+}
+body.rules-left .rule-fields :is(th, td),
+body.rules-right .rule-fields :is(th, td) {
+  flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; border-bottom: none;
+}
+body.rules-left .rule-fields :is(th, td):nth-child(4),
+body.rules-right .rule-fields :is(th, td):nth-child(4) {
+  flex-basis: 100%; border-bottom: 1px solid var(--line);
+}
+@media (max-width: 900px) {
+  body.rules-left #layout, body.rules-right #layout { flex-direction: column; }
+  body.rules-left #rules, body.rules-right #rules {
+    order: -1; flex: none; width: 100%; position: static; max-height: none;
+  }
+}
 """
 )
 
@@ -704,6 +766,17 @@ _SCRIPT = """
       showRulesMessage(answer.message, Boolean(answer.changed));
       markChanges();
     }
+  }
+
+  for (const button of document.querySelectorAll(".positions button")) {
+    button.addEventListener("click", async () => {
+      const state = await call("POST", `layout?rules=${button.dataset.position}`);
+      document.body.className = `rules-${state.rules_position}`;
+      for (const other of document.querySelectorAll(".positions button")) {
+        other.setAttribute("aria-pressed",
+          String(other.dataset.position === state.rules_position));
+      }
+    });
   }
 
   if (saveRules) {

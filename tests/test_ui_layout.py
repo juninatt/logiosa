@@ -7,10 +7,6 @@ stops, also when the page is reloaded. The page asks the server with
 ``POST /<key>/layout?rules=<position>``, and the page carries the position
 as a class on its body, so a reload shows it at once. Nothing is written to
 disk.
-
-The tests were written before the behaviour was built. Each one that needs
-behaviour not built yet is marked as an expected failure; the mark is
-removed when the behaviour is built and the test passes.
 """
 
 import http.client
@@ -19,15 +15,12 @@ import shutil
 import threading
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 from logiosa.ui import UiServer
 
 FIXTURES = Path(__file__).parent / "fixtures" / "dynamic"
-
-NOT_BUILT = pytest.mark.xfail(reason="The Rules position is not built yet", strict=True)
 
 POSITIONS = ("top", "left", "right", "bottom")
 
@@ -66,7 +59,6 @@ def _page(ui: UiServer) -> str:
     return page
 
 
-@NOT_BUILT
 def test_rules_stand_at_the_top_when_lo_ui_starts(ui: UiServer) -> None:
     page = _page(ui)
 
@@ -74,7 +66,6 @@ def test_rules_stand_at_the_top_when_lo_ui_starts(ui: UiServer) -> None:
     assert json.loads(_call(ui, "GET", "state")[1])["rules_position"] == "top"
 
 
-@NOT_BUILT
 def test_rules_heading_has_a_button_for_each_position(ui: UiServer) -> None:
     page = _page(ui)
     heading = page[page.index('<section id="rules">') :]
@@ -85,7 +76,6 @@ def test_rules_heading_has_a_button_for_each_position(ui: UiServer) -> None:
     assert 'id="rules-at-top" aria-pressed="true"' in heading
 
 
-@NOT_BUILT
 @pytest.mark.parametrize("position", POSITIONS)
 def test_chosen_position_holds_when_the_page_is_reloaded(
     ui: UiServer, position: str
@@ -99,7 +89,6 @@ def test_chosen_position_holds_when_the_page_is_reloaded(
     assert f'id="rules-at-{position}" aria-pressed="true"' in page
 
 
-@NOT_BUILT
 @pytest.mark.parametrize("value", ["", "middle", "TOP"])
 def test_unknown_position_is_refused_and_changes_nothing(
     ui: UiServer, value: str
@@ -120,13 +109,10 @@ def test_position_is_never_written_to_disk(ui: UiServer, folder: Path) -> None:
     assert sorted(path.name for path in folder.iterdir()) == before
 
 
-@NOT_BUILT
 def test_a_new_server_starts_with_the_rules_at_the_top(folder: Path) -> None:
     first = UiServer(folder / "filtering_rules.yaml")
     try:
-        # Any until the workspace can hold the Rules position.
-        workspace: Any = first.workspace
-        workspace.set_rules_position("left")
+        first.workspace.set_rules_position("left")
     finally:
         first.close()
 
