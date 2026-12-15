@@ -191,3 +191,69 @@ def test_a_new_server_starts_with_the_column_at_40_percent(folder: Path) -> None
         assert 'style="--rules-width: 40%"' in second.page()
     finally:
         second.close()
+
+
+# Folding the Rules section at the top or the bottom
+
+
+def test_rules_are_expanded_when_lo_ui_starts(ui: UiServer) -> None:
+    page = _page(ui)
+
+    assert '<body class="rules-top" ' in page
+    assert '<button type="button" id="rules-fold" aria-expanded="true"' in page
+    assert json.loads(_call(ui, "GET", "state")[1])["rules_folded"] is False
+
+
+@pytest.mark.parametrize("position", ["top", "bottom"])
+def test_folded_rules_hold_when_the_page_is_reloaded(
+    ui: UiServer, position: str
+) -> None:
+    _call(ui, "POST", f"layout?rules={position}")
+
+    status, answer = _call(ui, "POST", "layout?folded=true")
+
+    assert status == 200
+    assert json.loads(answer)["rules_folded"] is True
+    page = _page(ui)
+    assert f'<body class="rules-{position} rules-folded" ' in page
+    assert 'id="rules-fold" aria-expanded="false"' in page
+
+
+def test_rules_can_be_expanded_again(ui: UiServer) -> None:
+    _call(ui, "POST", "layout?folded=true")
+
+    _call(ui, "POST", "layout?folded=false")
+
+    assert '<body class="rules-top" ' in _page(ui)
+
+
+@pytest.mark.parametrize("value", ["", "yes", "1"])
+def test_fold_with_another_value_is_refused(ui: UiServer, value: str) -> None:
+    status, _ = _call(ui, "POST", f"layout?folded={value}")
+
+    assert status == 400
+    assert json.loads(_call(ui, "GET", "state")[1])["rules_folded"] is False
+
+
+def test_folded_rules_still_show_the_note_and_the_dialogs(ui: UiServer) -> None:
+    page = _page(ui)
+    heading = page[page.index('<section id="rules">') :]
+    heading = heading[: heading.index("</h2>")]
+
+    assert '<span id="rules-folded-note">Changes not saved</span>' in heading
+    assert (
+        "body.rules-folded:is(.rules-top, .rules-bottom)\n"
+        "  #rules > :not(h2, #rules-message, #confirm) { display: none; }"
+    ) in page
+
+
+def test_rules_in_a_side_column_are_never_folded(ui: UiServer) -> None:
+    _call(ui, "POST", "layout?folded=true")
+
+    _call(ui, "POST", "layout?rules=left")
+
+    page = _page(ui)
+    assert '<body class="rules-left rules-folded" ' in page
+    # The fold is kept for when the rules move back, but only hides at the
+    # top or the bottom.
+    assert "body.rules-folded #rules" not in page

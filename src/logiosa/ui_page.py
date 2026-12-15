@@ -25,7 +25,9 @@ The server holds the choice until it stops, and the page carries it as a
 class on its body, so a reload shows it at once. On a narrow screen a side
 column stands at the top. A handle between a side column and the report
 moves the border, dragged or with the arrow keys, from 20 to 70 % of the
-width; the server holds the width too.
+width; the server holds the width too. At the top or the bottom a click
+on the heading Rules folds the section to its heading, its buttons, the
+note of changes not saved and any message of Save rules.
 
 Warnings, incomplete input, a mistake in a rule file and the files that
 could not be added stand in a red box at the top that cannot be closed or
@@ -57,6 +59,7 @@ def render_page(
     error: str | None,
     rules_position: str = RULES_POSITIONS[0],
     rules_width: int = RULES_WIDTH,
+    rules_folded: bool = False,
 ) -> str:
     """Return the page of ``lo ui``.
 
@@ -69,6 +72,8 @@ def render_page(
             ``right`` or ``bottom``.
         rules_width: The width of the Rules column along a side, in per
             cent of the page.
+        rules_folded: True when the Rules section is folded, which only
+            takes effect at the top or the bottom.
 
     Returns:
         The page as one HTML document.
@@ -84,14 +89,15 @@ def render_page(
         _REPORT,
         "</div>",
         _handle(rules_width),
-        *_rules(rules_path, rules, rules_position),
+        *_rules(rules_path, rules, rules_position, rules_folded),
         "</div>",
     ]
     return _PAGE.format(
         body="\n".join(body),
         style=_STYLE,
         script=_SCRIPT,
-        position=html.escape(rules_position),
+        position=html.escape(rules_position)
+        + (" rules-folded" if rules_folded else ""),
         width=rules_width,
     )
 
@@ -139,7 +145,7 @@ def _handle(width: int) -> str:
 
 
 def _rules(
-    rules_path: Path, rules: FilteringRules | None, position: str
+    rules_path: Path, rules: FilteringRules | None, position: str, folded: bool
 ) -> Iterator[str]:
     yield '<section id="rules">'
     buttons = " ".join(
@@ -149,8 +155,12 @@ def _rules(
         for place in RULES_POSITIONS
     )
     yield (
-        f'<h2>Rules <span class="positions" role="group" '
-        f'aria-label="Where the rules stand">{buttons}</span></h2>'
+        '<h2><button type="button" id="rules-fold" '
+        f'aria-expanded="{str(not folded).lower()}" aria-controls="rules" '
+        'title="Fold or expand the rules at the top or the bottom">Rules</button>'
+        f' <span class="positions" role="group" '
+        f'aria-label="Where the rules stand">{buttons}</span>'
+        '<span id="rules-folded-note">Changes not saved</span></h2>'
     )
     yield "<dl>"
     yield f"<dt>Filter lists</dt><dd>{html.escape(str(rules_path))}</dd>"
@@ -394,6 +404,25 @@ textarea.invalid { border: 2px solid var(--alert); }
 #layout { display: flex; flex-direction: column; }
 #results { min-width: 0; }
 #rules h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+#rules-fold {
+  border: none; background: none; padding: 0; font: inherit; color: inherit;
+  cursor: pointer;
+}
+body:is(.rules-top, .rules-bottom) #rules-fold::before {
+  content: "▾"; display: inline-block; width: 1.1em; color: var(--muted);
+}
+body.rules-folded:is(.rules-top, .rules-bottom) #rules-fold::before {
+  content: "▸";
+}
+body:is(.rules-left, .rules-right) #rules-fold { cursor: default; }
+#rules-folded-note { display: none; color: var(--alert); font-size: 0.95rem; }
+/* Folded at the top or the bottom: the heading, its buttons, the note of
+   changes not saved, and a message or confirmation of Save rules stay. */
+body.rules-folded:is(.rules-top, .rules-bottom)
+  #rules > :not(h2, #rules-message, #confirm) { display: none; }
+body.rules-folded:is(.rules-top, .rules-bottom) #rules.unsaved #rules-folded-note {
+  display: inline;
+}
 .positions { display: inline-flex; gap: 0.25rem; font-weight: normal; }
 .positions button { padding: 0.1rem 0.6rem; font-size: 0.85rem; }
 .positions button[aria-pressed="true"] { background: var(--accent); color: #fff; }
@@ -755,6 +784,7 @@ _SCRIPT = """
     saveRules.disabled = !changed;
     undoRules.disabled = !changed;
     rulesStatus.classList.toggle("unsaved", changed);
+    rules.classList.toggle("unsaved", changed);
     rulesStatus.textContent = changed ? "Changes not saved" : (note || "");
   }
 
@@ -838,11 +868,27 @@ _SCRIPT = """
     keepWidth();
   });
 
+  const foldRules = document.getElementById("rules-fold");
+  const atSide = () => /rules-(left|right)/.test(document.body.className);
+
+  function showLayout(state) {
+    document.body.className = `rules-${state.rules_position}` +
+      (state.rules_folded ? " rules-folded" : "");
+    setWidth(state.rules_width);
+    foldRules.setAttribute("aria-expanded",
+      String(atSide() || !state.rules_folded));
+  }
+
+  foldRules.addEventListener("click", async () => {
+    if (atSide()) return;
+    const folded = !document.body.classList.contains("rules-folded");
+    showLayout(await call("POST", `layout?folded=${folded}`));
+  });
+
   for (const button of document.querySelectorAll(".positions button")) {
     button.addEventListener("click", async () => {
       const state = await call("POST", `layout?rules=${button.dataset.position}`);
-      document.body.className = `rules-${state.rules_position}`;
-      setWidth(state.rules_width);
+      showLayout(state);
       for (const other of document.querySelectorAll(".positions button")) {
         other.setAttribute("aria-pressed",
           String(other.dataset.position === state.rules_position));

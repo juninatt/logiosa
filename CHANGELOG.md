@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   top.
 - `lo ui` has a handle that moves the border between the Rules column and
   the report.
+- The Rules section of `lo ui` can be folded at the top or the bottom of
+  the page.
 - `lo ui` can save the rules to `filtering_rules.yaml`: only the changed
   values are written, its comments and groups are kept, and a copy of the
   file as it was is kept in `rules_history/` next to it. Nothing is saved

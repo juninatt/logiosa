@@ -125,6 +125,7 @@ class Workspace:
         self._period_error: str | None = None
         self._rules_position = RULES_POSITIONS[0]
         self._rules_width = RULES_WIDTH
+        self._rules_folded = False
 
     def check_rules(self) -> tuple[LoadedRules | None, list[str], str | None]:
         """Read the rule files again, and keep their warnings for the page.
@@ -273,27 +274,38 @@ class Workspace:
         return {"saved": True, "copy": copy.name}
 
     @property
-    def rules_layout(self) -> tuple[str, int]:
-        """Where the Rules section stands, and the width of a side column.
+    def rules_layout(self) -> tuple[str, int, bool]:
+        """Where the Rules section stands, the width of a side column, and the fold.
 
         Returns:
-            ``top``, ``left``, ``right`` or ``bottom``, and the width of the
-            column along a side in per cent of the page.
+            ``top``, ``left``, ``right`` or ``bottom``; the width of the
+            column along a side in per cent of the page; and True when the
+            section is folded, which only takes effect at the top or the
+            bottom.
         """
         with self._lock:
-            return self._rules_position, self._rules_width
+            return self._rules_position, self._rules_width, self._rules_folded
 
-    def set_layout(self, position: str | None, width: int | None) -> bool:
-        """Move the Rules section, or the border of its column, until the server stops.
+    def set_layout(
+        self,
+        position: str | None,
+        width: int | None,
+        folded: bool | None = None,
+    ) -> bool:
+        """Move or fold the Rules section, or the border of its column.
+
+        The choice holds until the server stops.
 
         Args:
             position: ``top``, ``left``, ``right`` or ``bottom``, or None to
                 keep it.
             width: The width of the column along a side, in per cent of the
                 page, from 20 to 70; or None to keep it.
+            folded: True to fold the section at the top or the bottom, False
+                to expand it, or None to keep it.
 
         Returns:
-            False, and nothing changed, when either value is not allowed.
+            False, and nothing changed, when a value is not allowed.
         """
         low, high = RULES_WIDTH_LIMITS
         if position is not None and position not in RULES_POSITIONS:
@@ -305,6 +317,8 @@ class Workspace:
                 self._rules_position = position
             if width is not None:
                 self._rules_width = width
+            if folded is not None:
+                self._rules_folded = folded
         return True
 
     def analyse(self) -> None:
@@ -344,6 +358,7 @@ class Workspace:
                 },
                 "rules_position": self._rules_position,
                 "rules_width": self._rules_width,
+                "rules_folded": self._rules_folded,
             }
 
     def report(self) -> str | None:

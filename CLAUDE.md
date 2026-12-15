@@ -111,9 +111,10 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   stop and analysed together at every change; the fields From and To set
   the time period, and Save report downloads the report shown, never
   during an analysis. The buttons Top, Left, Right and Bottom move the
-  Rules section, and a handle moves the border of its column; it starts
-  at the top, 40 % wide, and the choice holds until the server stops (`src/logiosa/ui.py`, `ui_workspace.py`,
-  `ui_page.py`, D-022).
+  Rules section, a handle moves the border of its column, and at the top
+  or the bottom a click on its heading folds it; it starts at the top,
+  40 % wide and expanded, and the choice holds until the server stops
+  (`src/logiosa/ui.py`, `ui_workspace.py`, `ui_page.py`, D-022).
 - **Dynamic mode:** the keyword lists, `show_log_levels`, the `critical`
   flags and `max_lines` are changed in fields on the page of `lo ui`. Save
   rules writes only the changed values to `filtering_rules.yaml` with

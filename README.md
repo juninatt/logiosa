@@ -159,7 +159,9 @@ The buttons Top, Left, Right and Bottom in the heading of Rules move it
 above the log files, into a column along either side, or below the
 report. It starts at the top, and the choice holds until `lo ui` stops.
 In a column, drag the handle between it and the report, or use the arrow
-keys on it, to move the border.
+keys on it, to move the border. At the top or the bottom, a click on the
+heading Rules folds the section away and shows it again; folded, it still
+shows when changes are not saved.
 
 ## Development
 

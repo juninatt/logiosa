@@ -23,9 +23,10 @@ Every address starts with ``/<key>/``:
   the page show them, as JSON;
 - ``POST /<key>/rules`` saves the fields, sent as JSON, to
   filtering_rules.yaml and analyses again;
-- ``POST /<key>/layout?rules=<position>&width=<per cent>`` moves the Rules
-  section to the top, left, right or bottom of the page, or the border of
-  its column along a side, until the server stops.
+- ``POST /<key>/layout?rules=<position>&width=<per cent>&folded=<true|false>``
+  moves the Rules section to the top, left, right or bottom of the page,
+  the border of its column along a side, or folds it at the top or the
+  bottom, until the server stops.
 """
 
 import json
@@ -212,26 +213,29 @@ class _Handler(BaseHTTPRequestHandler):
         )
 
     def _layout(self, workspace: Workspace) -> None:
-        """Move the Rules section, or the border of its column."""
+        """Move or fold the Rules section, or the border of its column."""
         query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
         positions = query.get("rules", [])
         widths = query.get("width", [])
+        folds = query.get("folded", [])
         width = widths[0] if len(widths) == 1 else None
+        fold = folds[0] if len(folds) == 1 else None
         if (
-            len(positions) <= 1
-            and len(widths) <= 1
-            and (positions or widths)
+            max(len(positions), len(widths), len(folds)) == 1
+            and all(len(values) <= 1 for values in (positions, widths, folds))
             and (width is None or width.isdigit())
+            and fold in (None, "true", "false")
             and workspace.set_layout(
                 positions[0] if positions else None,
                 None if width is None else int(width),
+                None if fold is None else fold == "true",
             )
         ):
             self._json(HTTPStatus.OK, workspace.state())
         else:
             message = (
-                "the position must be top, left, right or bottom, and the width "
-                "a whole number from 20 to 70"
+                "the position must be top, left, right or bottom, the width "
+                "a whole number from 20 to 70, and folded true or false"
             )
             self._json(HTTPStatus.BAD_REQUEST, {"message": message})
 
