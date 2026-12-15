@@ -681,7 +681,8 @@ def test_damaged_continuation_line_stays_shown_when_collapsed(tmp_path: Path) ->
     assert '<div class="line">    frame 3</div>' in page
 
 
-# Dynamic mode: nothing stops being a critical finding without confirmation
+# Dynamic mode: nothing stops being a critical finding or a static finding
+# without confirmation
 
 
 _DYNAMIC_FIXTURES = Path(__file__).parent / "fixtures" / "dynamic"
@@ -695,6 +696,7 @@ _DYNAMIC_FIXTURES = Path(__file__).parent / "fixtures" / "dynamic"
         ("must_show", "TimeOut", "must_show: overheated is removed"),
         ("critical", "missing_log_level", "missing_log_level: critical true → false"),
         ("max_lines", 201, "long_log_entry: max_lines 200 → 201"),
+        ("static_max_lines", 201, "long_log_entry: max_lines 200 → 201"),
     ],
 )
 def test_lo_ui_never_saves_a_less_critical_rule_without_confirmation(
@@ -709,6 +711,12 @@ def test_lo_ui_never_saves_a_less_critical_rule_without_confirmation(
         setting = f"  {field}: {str(value).lower()}\n"
         opposite = f"  {field}: {str(not value).lower()}\n"
         rules_path.write_text(text.replace(setting, opposite, 1), encoding="utf-8")
+    if field == "static_max_lines":
+        # long_log_entry presents its log entries as static findings.
+        text = rules_path.read_text(encoding="utf-8")
+        critical = "long_log_entry: {critical: true}"
+        static = "long_log_entry: {critical: false}"
+        rules_path.write_text(text.replace(critical, static), encoding="utf-8")
     before = rules_path.read_bytes()
     ui = UiServer(rules_path)
     try:

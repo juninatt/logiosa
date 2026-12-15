@@ -161,7 +161,8 @@ def form_from_json(content: object) -> tuple[RulesForm, bool]:
 
     Returns:
         The values of the fields, and whether the user confirmed the
-        changes that can make a log entry stop being a critical finding.
+        changes that can make a log entry stop being a critical finding or
+        a static finding.
 
     Raises:
         ValueError: If the content does not have the shape of the fields.
@@ -221,11 +222,13 @@ def form_mistakes(
 
 
 def less_critical(before: RulesForm, after: RulesForm) -> list[str]:
-    """List the changes that can make a log entry stop being a critical finding.
+    """List the changes that can make a log entry stop being found.
 
-    Critical findings are always shown, and the only way out is an explicit
-    change by the user (D-015), so each of these changes is confirmed on
-    the page before it is saved. A change that can only find more, such as a
+    Critical findings and static findings are always shown, and the only
+    way out is an explicit change by the user (D-015), so each change that
+    can make a log entry stop being one is confirmed on the page before it
+    is saved. A higher ``max_lines`` is listed whether ``long_log_entry`` is
+    critical or not. A change that can only find more, such as a
     new keyword in ``must_show``, is not listed.
 
     Args:
@@ -253,7 +256,7 @@ def less_critical(before: RulesForm, after: RulesForm) -> list[str]:
         for rule in STATIC_RULES
         if before.critical[rule] and not after.critical[rule]
     )
-    if before.critical["long_log_entry"] and after.max_lines > before.max_lines:
+    if after.max_lines > before.max_lines:
         changes.append(
             f"long_log_entry: max_lines {before.max_lines} → {after.max_lines}"
         )

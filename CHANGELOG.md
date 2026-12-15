@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   values are written, its comments and groups are kept, and a copy of the
   file as it was is kept in `rules_history/` next to it. Nothing is saved
   when the file has changed on disk, and a change that can make a log entry
-  stop being a critical finding is saved only after confirmation.
+  stop being a critical finding or a static finding is saved only after
+  confirmation.
 
 ### Changed
 

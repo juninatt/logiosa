@@ -14,7 +14,8 @@ file ``lo scan --html`` writes; it cannot be used while an analysis runs.
 The rules that can be changed stand in fields under Rules, filled from
 ``GET rules``. A change marks the fields as not saved; Save rules sends
 them, shows each mistake at its field, lists the changes that can make a
-log entry stop being a critical finding for the user to confirm, and says
+log entry stop being a critical finding or a static finding for the user
+to confirm, and says
 when the file has changed on disk. Undo changes sets the fields back to
 the rules last read.
 
@@ -208,7 +209,10 @@ def _rule_fields(rules: FilteringRules) -> Iterator[str]:
     yield '<button type="button" id="reload-rules">Load the rules again</button>'
     yield "</div>"
     yield '<div id="confirm" class="alert" hidden>'
-    yield "<h3>These changes can make log entries stop being critical findings</h3>"
+    yield (
+        "<h3>These changes can make log entries stop being critical findings "
+        "or static findings</h3>"
+    )
     yield '<ul id="confirm-list"></ul>'
     yield '<button type="button" id="confirm-save">Save anyway</button> '
     yield '<button type="button" id="confirm-cancel">Cancel</button>'

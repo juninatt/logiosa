@@ -392,8 +392,8 @@ it, or when a field holds a mistake. A change that can make a log entry
 stop being a critical finding is listed and written only when the user
 confirms it: a keyword removed from `must_show`, `case_sensitive` of
 `must_show` set to true or its `match_part_of_words` set to false, a
-`critical` flag cleared, or a higher `max_lines` while `long_log_entry` is
-critical.
+`critical` flag cleared, or a higher `max_lines`, whether `long_log_entry`
+is critical or not, since a static finding is always shown too.
 
 **Why:** One file holds the rules for both commands, so a change made in
 the browser applies everywhere and is not lost if the user forgets to

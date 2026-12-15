@@ -230,7 +230,8 @@ class Workspace:
 
         Nothing is written when the file has changed on disk since the page
         read it, when a field holds a mistake, or when a change can make a
-        log entry stop being a critical finding and the user has not
+        log entry stop being a critical finding or a static finding and the
+        user has not
         confirmed it.
 
         Args:

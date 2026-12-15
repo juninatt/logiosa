@@ -118,7 +118,8 @@ docstrings, all Markdown files, commit messages, CLI help and output.
   ruamel.yaml, keeping its comments, after a copy of the file as it was is
   kept in `rules_history/`, and analyses again. It writes nothing when the
   file changed on disk since the page read it or a field holds a mistake,
-  and a change that can make a log entry stop being a critical finding is
+  and a change that can make a log entry stop being a critical finding or
+  a static finding is
   written only after confirmation (`src/logiosa/rules_form.py`, D-025).
 - **Time period:** `lo scan --from 08:00 --to 09:30` reads only the log
   lines whose time of day in UTC lies inside it; both ends are included,
