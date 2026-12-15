@@ -41,8 +41,8 @@ from typing import Annotated, Any, NoReturn
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-_KEYWORD_LISTS = ("must_show", "show", "ignore")
-_STATIC_RULES = (
+KEYWORD_LISTS = ("must_show", "show", "ignore")
+STATIC_RULES = (
     "missing_log_level",
     "invalid_log_level",
     "embedded_log_level",
@@ -52,7 +52,7 @@ _STATIC_RULES = (
     "long_log_entry",
 )
 _FILTERING_NAMES = (
-    *_KEYWORD_LISTS,
+    *KEYWORD_LISTS,
     "accepted_log_levels",
     "show_log_levels",
     "static_rules",
@@ -299,7 +299,7 @@ def load_filtering_rules(path: Path) -> LoadedRules:
     data = _read(path)
     problems = [
         problem
-        for name in _KEYWORD_LISTS
+        for name in KEYWORD_LISTS
         for problem in _keyword_problems(name, _raw_keywords(data, name))
     ]
     try:
@@ -313,7 +313,7 @@ def load_filtering_rules(path: Path) -> LoadedRules:
 
     warnings = [
         f"{name}: case_sensitive is missing; the list is case-sensitive"
-        for name in _KEYWORD_LISTS
+        for name in KEYWORD_LISTS
         if getattr(parsed, name).case_sensitive is None
     ]
     if log_format.entry_start is None:
@@ -339,7 +339,7 @@ def load_filtering_rules(path: Path) -> LoadedRules:
     ]
     static_rules = parsed.static_rules or _StaticRulesFile()
     flags: dict[str, bool] = {}
-    for name in _STATIC_RULES:
+    for name in STATIC_RULES:
         entry: _StaticRuleFile | None = getattr(static_rules, name)
         flag = None if entry is None else entry.critical
         if flag is None:
@@ -522,7 +522,7 @@ def _expected_section(
             f"the file: must hold the names {', '.join(names[:-1])} and "
             f"{names[-1]}, each followed by a colon"
         )
-    if loc[0] in (*_KEYWORD_LISTS, _END_OF_FILE_KEYWORDS, _OLD_END_OF_FILE_KEYWORDS):
+    if loc[0] in (*KEYWORD_LISTS, _END_OF_FILE_KEYWORDS, _OLD_END_OF_FILE_KEYWORDS):
         return (
             f"{where}: must have case_sensitive and keywords under it, for "
             f"example {where}: {{case_sensitive: true, keywords: [a, b]}}"
@@ -553,11 +553,11 @@ def _allowed_names(loc: tuple[object, ...], names: tuple[str, ...]) -> str:
     """Name what may stand at the level of the last part of ``loc``."""
     if len(loc) <= 1:
         return ", ".join(names)
-    if loc[0] in (*_KEYWORD_LISTS, _END_OF_FILE_KEYWORDS, _OLD_END_OF_FILE_KEYWORDS):
+    if loc[0] in (*KEYWORD_LISTS, _END_OF_FILE_KEYWORDS, _OLD_END_OF_FILE_KEYWORDS):
         return "case_sensitive, match_part_of_words, keywords"
     if loc[0] == "static_rules":
         if len(loc) == 2:
-            return ", ".join(_STATIC_RULES)
+            return ", ".join(STATIC_RULES)
         return "critical, max_lines" if loc[1] == "long_log_entry" else "critical"
     if loc[0] == "timestamp":
         return "word"

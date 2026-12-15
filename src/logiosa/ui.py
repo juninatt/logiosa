@@ -18,7 +18,11 @@ Every address starts with ``/<key>/``:
 - ``DELETE /<key>/files/<id>`` removes one dropped file;
 - ``POST /<key>/analyse`` analyses every dropped file;
 - ``POST /<key>/period?from=<time>&to=<time>`` sets the time period and
-  analyses again when it can be used.
+  analyses again when it can be used;
+- ``GET  /<key>/rules`` the rules of filtering_rules.yaml as the fields on
+  the page show them, as JSON;
+- ``POST /<key>/rules`` saves the fields, sent as JSON, to
+  filtering_rules.yaml and analyses again.
 """
 
 import json
@@ -29,11 +33,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from logiosa.rules import RulesError
 from logiosa.ui_page import render_page
 from logiosa.ui_workspace import FileNameError, Workspace
 
 _HOST = "127.0.0.1"
 _MOST_DISCARDED = 1 << 20
+_MOST_RULES = 1 << 20
 _FILE_ROUTE = re.compile(r"files/(\d{1,9})")
 
 _SECURITY = {
@@ -130,7 +136,7 @@ class _Handler(BaseHTTPRequestHandler):
     server: _Server
 
     def do_GET(self) -> None:
-        """Answer the page, the state or the report."""
+        """Answer the page, the state, the report or the rules."""
         route = self._route()
         workspace = self.server.ui.workspace
         if route == "":
@@ -144,11 +150,16 @@ class _Handler(BaseHTTPRequestHandler):
             )
         elif route == "report/download":
             self._download(workspace)
+        elif route == "rules":
+            try:
+                self._json(HTTPStatus.OK, workspace.rules_form())
+            except RulesError as error:
+                self._json(HTTPStatus.UNPROCESSABLE_ENTITY, {"message": str(error)})
         else:
             self._not_found()
 
     def do_POST(self) -> None:
-        """Take a dropped file, or start an analysis."""
+        """Take a dropped file, start an analysis, or save the rules."""
         route = self._route()
         workspace = self.server.ui.workspace
         if route == "analyse":
@@ -163,6 +174,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, workspace.state())
         elif route == "files":
             self._take_file(workspace)
+        elif route == "rules":
+            self._save_rules(workspace)
         else:
             self._not_found()
 
@@ -190,6 +203,26 @@ class _Handler(BaseHTTPRequestHandler):
             _REPORT_POLICY,
             {"Content-Disposition": f'attachment; filename="{name}"'},
         )
+
+    def _save_rules(self, workspace: Workspace) -> None:
+        length = self.headers.get("Content-Length", "")
+        if not length.isdigit() or int(length) > _MOST_RULES:
+            self._json(HTTPStatus.BAD_REQUEST, {"message": "the fields are too large"})
+            self.close_connection = True
+            return
+        try:
+            content = json.loads(self.rfile.read(int(length)).decode("utf-8"))
+            answer = workspace.save_rules(content)
+        except (ValueError, UnicodeDecodeError) as error:
+            self._json(HTTPStatus.BAD_REQUEST, {"message": str(error)})
+            return
+        if answer["saved"] or "confirm" in answer:
+            status = HTTPStatus.OK
+        elif answer.get("changed"):
+            status = HTTPStatus.CONFLICT
+        else:
+            status = HTTPStatus.UNPROCESSABLE_ENTITY
+        self._json(status, answer)
 
     def _take_file(self, workspace: Workspace) -> None:
         query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)

@@ -679,3 +679,61 @@ def test_damaged_continuation_line_stays_shown_when_collapsed(tmp_path: Path) ->
     assert '<div class="line plain">    frame 1</div>' in page
     assert '<div class="line">    frame \ufffd2</div>' in page
     assert '<div class="line">    frame 3</div>' in page
+
+
+# Dynamic mode: nothing stops being a critical finding or a static finding
+# without confirmation
+
+
+_DYNAMIC_FIXTURES = Path(__file__).parent / "fixtures" / "dynamic"
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "expected"),
+    [
+        ("case_sensitive", True, "must_show: case_sensitive false → true"),
+        ("match_part_of_words", False, "must_show: match_part_of_words true → false"),
+        ("must_show", "TimeOut", "must_show: overheated is removed"),
+        ("critical", "missing_log_level", "missing_log_level: critical true → false"),
+        ("max_lines", 201, "long_log_entry: max_lines 200 → 201"),
+        ("static_max_lines", 201, "long_log_entry: max_lines 200 → 201"),
+    ],
+)
+def test_lo_ui_never_saves_a_less_critical_rule_without_confirmation(
+    tmp_path: Path, field: str, value: object, expected: str
+) -> None:
+    for path in _DYNAMIC_FIXTURES.iterdir():
+        (tmp_path / path.name).write_bytes(path.read_bytes())
+    rules_path = tmp_path / "filtering_rules.yaml"
+    if field in ("case_sensitive", "match_part_of_words"):
+        # The file holds the opposite, so the change finds fewer log lines.
+        text = rules_path.read_text(encoding="utf-8")
+        setting = f"  {field}: {str(value).lower()}\n"
+        opposite = f"  {field}: {str(not value).lower()}\n"
+        rules_path.write_text(text.replace(setting, opposite, 1), encoding="utf-8")
+    if field == "static_max_lines":
+        # long_log_entry presents its log entries as static findings.
+        text = rules_path.read_text(encoding="utf-8")
+        critical = "long_log_entry: {critical: true}"
+        static = "long_log_entry: {critical: false}"
+        rules_path.write_text(text.replace(critical, static), encoding="utf-8")
+    before = rules_path.read_bytes()
+    ui = UiServer(rules_path)
+    try:
+        workspace = ui.workspace
+        form = workspace.rules_form()
+        if field in ("case_sensitive", "match_part_of_words"):
+            form["must_show"][field] = value
+        elif field == "must_show":
+            form["must_show"]["keywords"] = f'{value}\n"retry, giving up"'
+        elif field == "critical":
+            form["critical"][value] = False
+        else:
+            form["max_lines"] = value
+        answer = workspace.save_rules(form)
+    finally:
+        ui.close()
+
+    assert answer["saved"] is False
+    assert expected in answer["confirm"]
+    assert rules_path.read_bytes() == before

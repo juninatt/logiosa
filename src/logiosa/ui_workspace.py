@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from logiosa.html_report import ReportHeader, render_html
 from logiosa.period import PeriodError, TimePeriod, time_period
@@ -28,12 +28,25 @@ from logiosa.rules import (
     RulesError,
     load_filtering_rules,
 )
+from logiosa.rules_form import (
+    fingerprint,
+    form_from_json,
+    form_mistakes,
+    form_to_json,
+    less_critical,
+    read_form,
+    write_form,
+)
 from logiosa.scan import scan_files
 from logiosa.static_rules import write_static_rules_or_warn
 
 _CHUNK = 1 << 20
 _SEPARATORS = re.compile(r"[\\/]+")
 _UNSAFE = re.compile(r'[\x00-\x1f:*?"<>|]')
+_CHANGED = (
+    "filtering_rules.yaml has changed since the page read it; load the rules "
+    "again, which drops the changes not saved"
+)
 
 
 class Readable(Protocol):
@@ -200,6 +213,57 @@ class Workspace:
             self._period_fields = (start, end)
             self._period_error = None
         return True
+
+    def rules_form(self) -> dict[str, Any]:
+        """Return the rules of filtering_rules.yaml as the fields show them.
+
+        Returns:
+            The values of the fields, ready to be sent as JSON.
+
+        Raises:
+            RulesError: If a rule file has a mistake.
+        """
+        return form_to_json(read_form(self.rules_path))
+
+    def save_rules(self, content: object) -> dict[str, Any]:
+        """Write the fields to filtering_rules.yaml and analyse again.
+
+        Nothing is written when the file has changed on disk since the page
+        read it, when a field holds a mistake, or when a change can make a
+        log entry stop being a critical finding or a static finding and the
+        user has not
+        confirmed it.
+
+        Args:
+            content: The values of the fields, as the page sends them.
+
+        Returns:
+            ``saved`` true and the name of the copy of the file as it was.
+            Otherwise ``saved`` false and one of: ``changed`` true and a
+            ``message``; the ``mistakes`` by field; the changes to
+            ``confirm``; or the ``message`` about a mistake in a rule file.
+
+        Raises:
+            ValueError: If the content does not have the shape of the
+                fields.
+        """
+        form, confirmed = form_from_json(content)
+        with self._lock:
+            try:
+                if fingerprint(self.rules_path.read_bytes()) != form.version:
+                    return {"saved": False, "changed": True, "message": _CHANGED}
+                current = read_form(self.rules_path)
+                mistakes = form_mistakes(form, current.accepted_log_levels)
+                if mistakes:
+                    return {"saved": False, "mistakes": mistakes}
+                changes = less_critical(current, form)
+                if changes and not confirmed:
+                    return {"saved": False, "confirm": changes}
+                copy = write_form(self.rules_path, form)
+            except (RulesError, OSError) as error:
+                return {"saved": False, "message": str(error)}
+        self.analyse()
+        return {"saved": True, "copy": copy.name}
 
     def analyse(self) -> None:
         """Analyse every dropped file, now or as soon as a running analysis ends."""

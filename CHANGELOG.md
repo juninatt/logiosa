@@ -19,6 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The HTML report can collapse a log entry to its first log line and the
   log lines with a match; every log entry is expanded when the report
   opens, and the search expands a log entry to show a hit.
+- `lo ui` has fields for the keyword lists, `show_log_levels`, the
+  `critical` flags and `max_lines`, with Save rules and Undo changes.
+- `lo ui` can save the rules to `filtering_rules.yaml`: only the changed
+  values are written, its comments and groups are kept, and a copy of the
+  file as it was is kept in `rules_history/` next to it. Nothing is saved
+  when the file has changed on disk, and a change that can make a log entry
+  stop being a critical finding or a static finding is saved only after
+  confirmation.
 
 ### Changed
 

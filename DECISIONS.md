@@ -375,3 +375,38 @@ being read as being about every log line or log entry.
 
 - A `log_format.yaml` written for version 1.0.0 keeps working and gets one
   more warning until the list is renamed.
+
+## D-025 lo ui saves the rules in filtering_rules.yaml (2026-12-15)
+
+**Decision:** Saving the rules from the page of `lo ui` writes
+filtering_rules.yaml itself, the file `lo scan` reads too. Only the changed
+values are written, with ruamel.yaml, a library that keeps the comments and
+layout of a YAML file. Before the file is replaced, the new content is
+checked with the same rules as every run, and a copy of the file as it was
+is kept in `rules_history/` next to it, one copy per save named by the time
+in UTC. `accepted_log_levels` and log_format.yaml are never written from
+the page.
+
+Save writes nothing when the file has changed on disk since the page read
+it, or when a field holds a mistake. A change that can make a log entry
+stop being a critical finding is listed and written only when the user
+confirms it: a keyword removed from `must_show`, `case_sensitive` of
+`must_show` set to true or its `match_part_of_words` set to false, a
+`critical` flag cleared, or a higher `max_lines`, whether `long_log_entry`
+is critical or not, since a static finding is always shown too.
+
+**Why:** One file holds the rules for both commands, so a change made in
+the browser applies everywhere and is not lost if the user forgets to
+download a file. The check means a save can never leave a file that stops
+the next run, and the copies let any earlier version be restored. A change
+made in a text editor is never overwritten unseen. Critical findings are
+always shown, and the only way out is an explicit change by the user
+(D-015); the confirmation keeps such a change from being made by mistake in
+a field.
+
+**Consequences:**
+
+- ruamel.yaml is a dependency of the tool; PyYAML still reads the rules.
+- `rules_history/` grows with every save until the user clears it.
+- A group in the file stays a group; a keyword with a comma is written in
+  double quotes.

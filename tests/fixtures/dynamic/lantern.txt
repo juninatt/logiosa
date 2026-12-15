@@ -1,0 +1,6 @@
+2026-01-01T08:00:01.000000+0000 LANTERN-K7-000123 quillon: [INFO] spool ready
+2026-01-01T08:00:02.000000+0000 LANTERN-K7-000123 quillon: [INFO] spool stalled
+    at quillon.Spool.rotate(Spool.java:42)
+2026-01-01T08:00:03.000000+0000 LANTERN-K7-000123 spindle: [WARN] spindle overheated
+2026-01-01T08:00:04.000000+0000 LANTERN-K7-000123 quillon: [INFO] TimeOut on slot 4
+2026-01-01T23:58:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] logs fetched
