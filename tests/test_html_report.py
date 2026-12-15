@@ -298,6 +298,16 @@ def _flags() -> CriticalFlags:
     )
 
 
+@pytest.mark.xfail(reason="Folding every group is not built yet", strict=True)
+def test_every_group_can_be_folded_and_opens_expanded(folder: Path) -> None:
+    page = _report(folder)
+
+    for css in ("critical", "static", "findings", "show-log-levels"):
+        assert f'<details class="group {css}" open>' in page
+    assert '<section class="group' not in page
+    assert page.count("— hidden, click to show") == 4
+
+
 def test_each_group_has_the_colour_of_its_matches(folder: Path) -> None:
     page = _report(folder)
 

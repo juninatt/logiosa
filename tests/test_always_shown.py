@@ -5,6 +5,7 @@ Every mechanism that selects or hides log lines gets a case here.
 
 import gzip
 import io
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -326,6 +327,25 @@ _HIDDEN_BY_IGNORE = [
 ]
 
 
+def _opens_unfolded(page: str) -> str:
+    """Check that nothing of the report is folded away when it opens.
+
+    Every group can be folded by the user's own click, but each one is
+    expanded when the report opens, and incomplete input and warnings stand
+    before the groups, where nothing can fold them.
+
+    Returns:
+        The page, to search for the log entries in it.
+    """
+    folds = re.findall(r"<details\b[^>]*>", page)
+    assert all(re.search(r"\sopen[\s>]", tag) for tag in folds), folds
+    first_group = page.index('class="group ')
+    for heading in ("<h2>Incomplete input", "<h2>Warnings"):
+        if heading in page:
+            assert page.index(heading) < first_group
+    return page
+
+
 def _write_input_that_ignore_hides(folder: Path) -> None:
     """Write rules that hide all they can, and log files a.log, b.log.gz, c.log."""
     hide_everything = RULES.replace(
@@ -380,7 +400,7 @@ def test_html_report_holds_every_critical_and_static_finding_unfolded(
     assert result.exit_code == 0, result.output
     assert result.output.startswith("Incomplete input (1)")
     page = (tmp_path / "report.html").read_text(encoding="utf-8")
-    unfolded = page[: page.index("<details")]
+    unfolded = _opens_unfolded(page)
     assert "<h2>Incomplete input (1)</h2>" in unfolded
     for number in range(1, 7):
         assert f'a.log:{number}"' in unfolded
@@ -408,7 +428,7 @@ def test_lo_ui_report_holds_every_critical_and_static_finding_unfolded(
 
     assert page is not None
     assert len(state["incomplete"]) == 1  # type: ignore[arg-type]
-    unfolded = page[: page.index("<details")]
+    unfolded = _opens_unfolded(page)
     assert "<h2>Incomplete input (1)</h2>" in unfolded
     for number in range(1, 7):
         assert f'a.log:{number}"' in unfolded
@@ -433,7 +453,7 @@ def test_lo_ui_time_period_never_hides_a_log_line_without_a_readable_timestamp(
         ui.close()
 
     assert page is not None
-    unfolded = page[: page.index("<details")]
+    unfolded = _opens_unfolded(page)
     assert 'a.log:5"' in unfolded
     assert 'a.log:6"' in unfolded
     assert summary == [
