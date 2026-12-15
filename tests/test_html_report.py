@@ -352,7 +352,7 @@ def test_file_name_stands_where_the_log_file_changes(folder: Path) -> None:
     assert result.exit_code == 0, result.output
     page = (folder / "report.html").read_text(encoding="utf-8")
     critical = _section(page, "Critical findings")
-    heading = critical[critical.index("must_show: TimeOut") :]
+    heading = critical[critical.index("<h3>must_show: TimeOut") + 4 :]
     heading = heading[: heading.find("<h3>") if "<h3>" in heading else None]
 
     parts = heading.split('<div class="file-name">')[1:]
@@ -361,3 +361,41 @@ def test_file_name_stands_where_the_log_file_changes(folder: Path) -> None:
     assert 'a.log:2"' in parts[0] and 'a.log:9"' in parts[0]
     assert 'b.log:1"' in parts[1] and 'b.log:2"' in parts[1]
     assert "a.log:" not in parts[1]
+
+
+# A folded group lists its headings with their counts
+
+
+def _summary(page: str, title: str) -> str:
+    section = _section(page, title)
+    return section[: section.index("</summary>")]
+
+
+def test_folded_group_lists_every_heading_with_its_counts(folder: Path) -> None:
+    page = _report(folder)
+    summary = _summary(page, "Critical findings")
+
+    items = [
+        part.split("</li>")[0]
+        for part in summary.split('<ul class="folded-headings">')[1].split("<li>")[1:]
+    ]
+
+    headings = [
+        part.split("</h3>")[0]
+        for part in _section(page, "Critical findings").split("<h3>")[1:]
+    ]
+    assert items == headings
+    assert "must_show: TimeOut (2 log entries, 2 matches)" in items
+
+
+def test_folded_list_is_shown_only_when_the_group_is_folded(folder: Path) -> None:
+    page = _report(folder)
+
+    assert ".folded-headings { display: none;" in page
+    assert "details:not([open]) .folded-headings { display: block; }" in page
+
+
+def test_group_without_log_entries_has_no_folded_list(folder: Path) -> None:
+    page = _report(folder, "--from", "09:00")
+
+    assert '<ul class="folded-headings">' not in _summary(page, "Findings")

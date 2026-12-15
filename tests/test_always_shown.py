@@ -475,10 +475,12 @@ def test_html_report_style_never_hides_a_log_line() -> None:
     assert hiding == [
         ".folded { display: none; font-weight: normal; font-size: 0.95rem; "
         "color: var(--muted); }",
+        # The list of headings in a folded group's heading, never a log line.
+        ".folded-headings { display: none; margin: 0.4rem 0 0 1.4rem; padding: 0;",
         "  display: none; padding: 0 8px; font-size: 0.8rem; font-style: italic;",
         ".entry.collapsed .line.plain { display: none; }",
     ]
-    assert style[style.index(hiding[1]) - len(".hidden-note {\n") :].startswith(
+    assert style[style.index(hiding[2]) - len(".hidden-note {\n") :].startswith(
         ".hidden-note {"
     )
     assert "visibility" not in style

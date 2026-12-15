@@ -30,11 +30,12 @@ when the report opens, and the search expands a log entry to show a hit.
 A log entry whose continuation lines all hold a match gets no button.
 
 Each group can be folded away with a click on its heading, which keeps
-its counts; every group is expanded when the report opens, so a folded
-group never hides a critical finding or a static finding in a report that
-is opened again or passed on, and the search expands a folded group to
-show a hit. Warnings and incomplete input cannot be folded away. The
-search only marks log entries; it hides nothing.
+its counts and lists each of its headings with its counts; every group is
+expanded when the report opens, so a folded group never hides a critical
+finding or a static finding in a report that is opened again or passed
+on, and the search expands a folded group to show a hit. Warnings and
+incomplete input cannot be folded away. The search only marks log
+entries; it hides nothing.
 """
 
 import html
@@ -199,6 +200,19 @@ def _groups(result: ScanResult, critical: CriticalFlags) -> Iterator[str]:
         )
 
 
+def _heading(source: str, value: str | None, items: list[ShownLogEntry]) -> str:
+    """Return a heading: the list or static rule, its value and its counts."""
+    found = sum(
+        match.count
+        for item in items
+        for match in item.decision.matches
+        if (match.source, match.value) == (source, value)
+    )
+    entries = _plural(len(items), "log entry")
+    label = html.escape(_label(source, value))
+    return f"{label} ({entries}, {_plural(found, 'match')})"
+
+
 def _group(
     group: Group,
     count: int,
@@ -209,25 +223,21 @@ def _group(
         f'{html.escape(group.value)} <span class="count">{count}</span>'
         f'<span class="matches">{_plural(matches, "match")}</span>'
     )
+    ordered = sorted(headings.items(), key=lambda entry: _rank(entry[0][0]))
+    labels = [_heading(source, value, items) for (source, value), items in ordered]
+    folded = "".join(f"<li>{label}</li>" for label in labels)
     # Every group is open when the report opens; only the user's click folds it.
     yield f'<details class="group {_GROUP_CLASS[group]}" open>'
     yield (
         f"<summary><h2>{title}"
-        '<span class="folded"> — hidden, click to show</span></h2></summary>'
+        '<span class="folded"> — hidden, click to show</span></h2>'
+        + (f'<ul class="folded-headings">{folded}</ul>' if folded else "")
+        + "</summary>"
     )
     if not headings:
         yield '<p class="none">none</p>'
-    ordered = sorted(headings.items(), key=lambda entry: _rank(entry[0][0]))
-    for (source, value), items in ordered:
-        label = html.escape(_label(source, value))
-        entries = _plural(len(items), "log entry")
-        found = sum(
-            match.count
-            for item in items
-            for match in item.decision.matches
-            if (match.source, match.value) == (source, value)
-        )
-        yield f"<h3>{label} ({entries}, {_plural(found, 'match')})</h3>"
+    for ((_, _), items), label in zip(ordered, labels, strict=True):
+        yield f"<h3>{label}</h3>"
         yield '<div class="lines">'
         log_file = None
         for item in items:
@@ -457,6 +467,10 @@ details.group { border-left-width: 6px; }
 summary { cursor: pointer; }
 .folded { display: none; font-weight: normal; font-size: 0.95rem; color: var(--muted); }
 details:not([open]) .folded { display: inline; }
+.folded-headings { display: none; margin: 0.4rem 0 0 1.4rem; padding: 0;
+  list-style: none; font-family: ui-monospace, "Cascadia Mono", monospace;
+  font-size: 0.82rem; color: var(--muted); }
+details:not([open]) .folded-headings { display: block; }
 .lines {
   overflow-x: auto; border: 1px solid var(--line); border-radius: 6px;
 }
