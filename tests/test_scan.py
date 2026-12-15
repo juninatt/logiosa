@@ -45,7 +45,7 @@ entry_start:
   pattern: '^'
 
 # Recognises the log request. Change only if the log format changes.
-log_request:
+end_of_file_keywords:
   case_sensitive: true
   keywords: [fetched]
 """

@@ -108,7 +108,7 @@ def _rules(rules_path: Path, rules: FilteringRules | None) -> Iterator[str]:
             ("show_log_levels", rules.show_log_levels),
         ):
             yield _row(name, "always", "never", values, _BADGE.get(name))
-        yield _keyword_row(rules.log_request)
+        yield _keyword_row(rules.end_of_file_keywords)
         yield "</table>"
         yield "<h3>Static rules</h3>"
         yield "<ul>"
