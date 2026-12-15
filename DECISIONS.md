@@ -324,6 +324,9 @@ mechanism that selects or hides decides whole log entries:
 
 A log entry is shown with all its log lines and its place as a range, such
 as `a.log:8-11`; the terminal writes each continuation line after `    | `.
+In the HTML report the user can collapse a log entry to its first log line
+and the log lines with a match: a coloured match, broken bytes or a
+missing line ending. Every log entry is expanded when the report opens.
 The summary states the log lines and the log entries read.
 
 **Why:** A stack trace is one message. Read line by line, every

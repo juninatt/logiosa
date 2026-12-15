@@ -448,8 +448,13 @@ def test_html_report_style_never_hides_a_log_line() -> None:
     hiding = [rule for rule in style.splitlines() if "display: none" in rule]
     assert hiding == [
         ".folded { display: none; font-weight: normal; font-size: 0.95rem; "
-        "color: var(--muted); }"
+        "color: var(--muted); }",
+        "  display: none; padding: 0 8px; font-size: 0.8rem; font-style: italic;",
+        ".entry.collapsed .line.plain { display: none; }",
     ]
+    assert style[style.index(hiding[1]) - len(".hidden-note {\n") :].startswith(
+        ".hidden-note {"
+    )
     assert "visibility" not in style
     assert page.index("<h2>Warnings (1)</h2>") < page.index("<h2>Critical findings")
 
@@ -638,3 +643,38 @@ def test_critical_match_in_an_entry_outside_the_time_period_is_counted(
     assert "sensor overheated" not in output
     outside = next(line for line in output.splitlines() if "Outside" in line)
     assert "1 critical finding" in outside
+
+
+@pytest.mark.parametrize(
+    "log_file", ["stack_traces.txt", "ignored_first_line.txt", "missing_end.txt"]
+)
+def test_collapsing_a_log_entry_never_hides_a_log_line_with_a_match(
+    tmp_path: Path, log_file: str
+) -> None:
+    # Only a continuation line marked "plain" is hidden when the user
+    # collapses its log entry; one with a match never is, and no log entry
+    # is collapsed when the report opens.
+    report = tmp_path / "report.html"
+    _scan_entries(tmp_path, log_file, "--html", str(report))
+    page = report.read_text(encoding="utf-8")
+    body = page[page.index("<body>") :]
+
+    plain = [
+        line.split("</div>")[0] for line in body.split('<div class="line plain">')[1:]
+    ]
+    assert all("<mark" not in line for line in plain)
+    assert "collapsed" not in body[: body.index("<script>")]
+
+
+def test_damaged_continuation_line_stays_shown_when_collapsed(tmp_path: Path) -> None:
+    header = "2026-01-01T08:00:01.000000+0000 LANTERN-K7-000123 quillon: [INFO]"
+    (tmp_path / "damaged.txt").write_bytes(
+        f"{header} dump\n    frame 1\n    frame \xff2\n    frame 3".encode("latin-1")
+    )
+    report = tmp_path / "report.html"
+    _scan_entries(tmp_path, "damaged.txt", "--html", str(report))
+    page = report.read_text(encoding="utf-8")
+
+    assert '<div class="line plain">    frame 1</div>' in page
+    assert '<div class="line">    frame \ufffd2</div>' in page
+    assert '<div class="line">    frame 3</div>' in page

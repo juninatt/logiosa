@@ -184,7 +184,11 @@ def test_log_line_stands_under_every_heading_it_matches_across_groups(
     assert "embedded_log_level: error (2)" in _section(page, "Static findings")
     assert "show: timeout (2)" in _section(page, "Findings")
     assert "show_log_levels: WARN (2)" in _section(page, "Selected by show_log_levels")
-    assert page.count(f'a.log:8">{shown[:20]}') == 3
+    entry = 'a.log:8"><span class="fold"></span>'
+    assert (
+        page.count(f'{entry}<div class="entry-lines"><div class="line">{shown[:20]}')
+        == 3
+    )
 
 
 def test_show_keyword_that_ignore_cancels_gets_no_heading(folder: Path) -> None:

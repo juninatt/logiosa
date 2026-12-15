@@ -16,6 +16,12 @@ shown with every log line of it, and its file and line numbers appear when
 the pointer rests on it. What matched is coloured within the log entry; an
 ``ignore`` keyword is struck through.
 
+A log entry over several log lines can be collapsed with its button, so
+that only its first log line and the log lines with a match stay shown,
+with a note of how many log lines are hidden. Every log entry is expanded
+when the report opens, and the search expands a log entry to show a hit.
+A log entry whose continuation lines all hold a match gets no button.
+
 Critical findings, static findings, warnings and incomplete input cannot be
 folded away. The search only marks log entries; it hides nothing.
 """
@@ -29,6 +35,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from logiosa import __version__
+from logiosa.entries import SEPARATOR
 from logiosa.filtering import Decision, Match
 from logiosa.report import summary
 from logiosa.rules import CriticalFlags
@@ -205,11 +212,40 @@ def _group(
 
 
 def _log_entry(item: ShownLogEntry) -> str:
-    """Return a log entry as HTML, every log line of it on a line of its own."""
+    """Return a log entry as HTML, every log line of it on a line of its own.
+
+    A log line with a match stays shown when the log entry is collapsed:
+    one with a coloured match, and one with broken bytes or without a line
+    ending, which the static rule ``interrupted_log_line`` finds without
+    colouring. No mark spans two log lines, so the marked text splits at
+    the separator.
+    """
     entry = item.entry
     where = html.escape(entry.place)
-    marked = _marked(entry.text, item.decision)
-    return f'<div class="line" title="{where}">{marked}</div>'
+    first, *rest = _marked(entry.text, item.decision).split(SEPARATOR)
+    lines = [f'<div class="line">{first}</div>']
+    hidden = 0
+    for line, marked in zip(entry.lines[1:], rest, strict=True):
+        if "<mark" in marked or line.broken_bytes or not line.line_ending:
+            lines.append(f'<div class="line">{marked}</div>')
+        else:
+            hidden += 1
+            lines.append(f'<div class="line plain">{marked}</div>')
+    if hidden:
+        noun = "log line" if hidden == 1 else "log lines"
+        lines.insert(
+            1, f'<div class="hidden-note">{hidden} {noun} without a match hidden</div>'
+        )
+        button = (
+            '<button type="button" class="fold" aria-expanded="true" '
+            'title="Collapse to the log lines with a match">\u2212</button>'
+        )
+    else:
+        button = '<span class="fold"></span>'
+    return (
+        f'<div class="entry" title="{where}">{button}'
+        f'<div class="entry-lines">{"".join(lines)}</div></div>'
+    )
 
 
 def _marked(text: str, decision: Decision) -> str:
@@ -378,11 +414,24 @@ details:not([open]) .folded { display: inline; }
 .lines {
   overflow-x: auto; border: 1px solid var(--line); border-radius: 6px;
 }
+.entry { display: flex; align-items: flex-start; }
+.entry:nth-child(odd) { background: var(--stripe); }
+.entry + .entry { border-top: 1px solid var(--line); }
+.entry-lines { flex: 1; }
+.fold {
+  flex: none; width: 1.6rem; margin: 1px 0 0 4px; padding: 0; line-height: 1.2;
+  font-size: 0.9rem;
+}
 .line {
   font-family: ui-monospace, "Cascadia Mono", monospace; font-size: 0.82rem;
-  white-space: pre; padding: 2px 8px;
+  white-space: pre; padding: 2px 8px; min-height: 1.2em;
 }
-.line:nth-child(odd) { background: var(--stripe); }
+.hidden-note {
+  display: none; padding: 0 8px; font-size: 0.8rem; font-style: italic;
+  color: var(--muted);
+}
+.entry.collapsed .line.plain { display: none; }
+.entry.collapsed .hidden-note { display: block; }
 .line.hit { outline: 2px solid #f9a825; outline-offset: -2px; }
 .line.current { background: #fff59d; }
 .none { color: var(--muted); }
@@ -398,6 +447,21 @@ _SCRIPT = """
   const number = (n) => n.toLocaleString("en").replace(/,/g, " ");
   let hits = [];
   let current = -1;
+  function fold(entry, collapsed) {
+    const button = entry.querySelector("button.fold");
+    if (!button) return;
+    entry.classList.toggle("collapsed", collapsed);
+    button.setAttribute("aria-expanded", String(!collapsed));
+    button.textContent = collapsed ? "+" : "\u2212";
+    button.title = collapsed
+      ? "Expand to every log line" : "Collapse to the log lines with a match";
+  }
+  for (const button of document.querySelectorAll("button.fold")) {
+    const entry = button.closest(".entry");
+    button.addEventListener("click", () => {
+      fold(entry, !entry.classList.contains("collapsed"));
+    });
+  }
   function go(step) {
     if (hits.length === 0) return;
     if (current >= 0) hits[current].classList.remove("current");
@@ -405,6 +469,8 @@ _SCRIPT = """
     const line = hits[current];
     const folded = line.closest("details");
     if (folded && !folded.open) folded.open = true;
+    const collapsed = line.closest(".entry.collapsed");
+    if (collapsed) fold(collapsed, false);
     line.classList.add("current");
     line.scrollIntoView({ block: "center" });
   }
