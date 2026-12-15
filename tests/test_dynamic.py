@@ -89,7 +89,6 @@ def _history(folder: Path) -> list[Path]:
 # The fields show what filtering_rules.yaml holds
 
 
-@NOT_BUILT
 def test_fields_show_the_keywords_one_entry_per_line(ui: UiServer) -> None:
     form = _form(ui)
 
@@ -102,7 +101,6 @@ def test_fields_show_the_keywords_one_entry_per_line(ui: UiServer) -> None:
     assert form["ignore"]["keywords"] == "heartbeat"
 
 
-@NOT_BUILT
 def test_fields_show_the_log_levels_the_flags_and_the_limit(ui: UiServer) -> None:
     form = _form(ui)
 
@@ -117,7 +115,6 @@ def test_fields_show_the_log_levels_the_flags_and_the_limit(ui: UiServer) -> Non
 # Save writes filtering_rules.yaml and keeps the comments
 
 
-@NOT_BUILT
 def test_save_writes_the_change_and_keeps_comments_and_groups(
     ui: UiServer, folder: Path
 ) -> None:
@@ -136,7 +133,6 @@ def test_save_writes_the_change_and_keeps_comments_and_groups(
             assert line in after.splitlines(), line
 
 
-@NOT_BUILT
 def test_keyword_with_a_comma_and_groups_are_saved_as_written(
     ui: UiServer, folder: Path
 ) -> None:
@@ -153,7 +149,6 @@ def test_keyword_with_a_comma_and_groups_are_saved_as_written(
     )
 
 
-@NOT_BUILT
 def test_save_writes_settings_log_levels_flags_and_limit(
     ui: UiServer, folder: Path
 ) -> None:
@@ -175,7 +170,6 @@ def test_save_writes_settings_log_levels_flags_and_limit(
     assert again["max_lines"] == 150
 
 
-@NOT_BUILT
 def test_rules_not_changed_on_the_page_are_never_written(
     ui: UiServer, folder: Path
 ) -> None:
@@ -194,7 +188,6 @@ def test_rules_not_changed_on_the_page_are_never_written(
 # A copy of the file as it was is kept before every Save
 
 
-@NOT_BUILT
 def test_every_save_keeps_a_copy_of_the_file_as_it_was(
     ui: UiServer, folder: Path
 ) -> None:
@@ -217,7 +210,6 @@ def test_every_save_keeps_a_copy_of_the_file_as_it_was(
 # The log files on the page are analysed again after Save
 
 
-@NOT_BUILT
 def test_save_analyses_the_log_files_on_the_page_again(
     ui: UiServer, folder: Path
 ) -> None:
@@ -257,7 +249,6 @@ def test_removing_a_must_show_keyword_asks_for_confirmation(
     assert _history(folder) == []
 
 
-@NOT_BUILT
 def test_confirmed_change_is_saved(ui: UiServer, folder: Path) -> None:
     form = _form(ui)
     form["must_show"]["keywords"] = 'overheated, OVERHEATED\n"retry, giving up"'
@@ -287,7 +278,6 @@ def test_clearing_a_critical_flag_and_raising_the_limit_ask_for_confirmation(
     ]
 
 
-@NOT_BUILT
 def test_changes_that_hide_no_critical_finding_need_no_confirmation(
     ui: UiServer,
 ) -> None:

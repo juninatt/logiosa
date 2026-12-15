@@ -21,6 +21,7 @@ dependencies = [
     "pydantic>=2.7",
     "pyyaml>=6.0.1",
     "rich>=13.7",
+    "ruamel-yaml>=0.18",
     "typer>=0.13",
 ]
 
