@@ -601,18 +601,34 @@ def test_log_lines_before_the_first_entry_are_always_shown(tmp_path: Path) -> No
 def test_long_log_entry_is_shown_although_ignore_matches_its_first_line(
     tmp_path: Path,
 ) -> None:
-    header = "2026-01-01T08:00:01.000000+0000 LANTERN-K7-000123 quillon: [INFO]"
-    end = "2026-01-01T23:58:00.000000+0000 LANTERN-K7-000123 quillon: [INFO]"
-    lines = [f"{header} heartbeat", *(f"    frame {n}" for n in range(200))]
-    (tmp_path / "long.txt").write_text(
-        "\n".join([*lines, f"{end} logs fetched"]) + "\n", encoding="utf-8"
-    )
-
-    output = _scan_entries(tmp_path, "long.txt")
+    # Line 202-402 of long_entries.txt: 201 log lines, heartbeat on the first.
+    output = _scan_entries(tmp_path, "long_entries.txt")
 
     critical = output[: output.index("Static findings")]
-    assert "long.txt:1-201  " in critical
-    assert "long_log_entry" in critical
+    assert "long_entries.txt:202-402  " in critical
+    assert "conflict: ignore heartbeat" in critical
+
+
+@_ENTRIES_NOT_BUILT
+def test_must_show_after_a_changed_log_format_is_shown(tmp_path: Path) -> None:
+    # Line 352 of format_change.txt holds overheated after the change.
+    output = _scan_entries(tmp_path, "format_change.txt")
+
+    critical = output[: output.index("Static findings")]
+    assert "format_change.txt:101-401  " in critical
+    assert "sensor overheated" in critical
+
+
+@_ENTRIES_NOT_BUILT
+def test_missing_end_of_file_and_interrupted_line_in_a_long_last_entry(
+    tmp_path: Path,
+) -> None:
+    output = _scan_entries(tmp_path, "missing_end.txt")
+
+    critical = output[: output.index("Static findings")]
+    assert "missing_end.txt:31-61  " in critical
+    assert "missing_end_of_file" in critical
+    assert "interrupted_log_line" in critical
 
 
 @_ENTRIES_NOT_BUILT

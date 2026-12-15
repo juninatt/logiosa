@@ -207,57 +207,154 @@ def test_last_log_line_without_line_ending_is_found_in_its_log_entry(
 
 @NOT_BUILT
 def test_end_of_log_keyword_in_a_continuation_line_counts(folder: Path) -> None:
-    late = END.replace("logs fetched", "upload done")
-    path = _write(folder, "end.txt", f"{HEADER} started\n{late}\n    logs fetched\n")
-
-    output = _scan(folder, str(path))
+    # The last log entry begins at 13:40, long before 23:55, so only the
+    # keyword on its last continuation line shows that the log file is whole.
+    output = _scan(folder, str(folder / "end_in_trace.txt"))
 
     assert "missing_end_of_file" not in output
 
 
-# A log entry that is too long
+@NOT_BUILT
+def test_missing_end_of_file_is_found_on_the_last_log_entry(folder: Path) -> None:
+    # The log request at 13:10 came long before the last log entry at 13:40.
+    output = _scan(folder, str(folder / "missing_end.txt"))
 
-
-def _long_entry(continuation_lines: int) -> str:
-    lines = [f"{HEADER} dump"]
-    lines += [f"    frame {n}" for n in range(continuation_lines)]
-    return "\n".join([*lines, END]) + "\n"
+    block = _entry(output, "missing_end.txt:31-61")
+    assert any("missing_end_of_file" in line for line in block)
 
 
 @NOT_BUILT
-def test_log_entry_longer_than_the_limit_is_a_critical_finding(folder: Path) -> None:
-    path = _write(folder, "long.txt", _long_entry(200))
+def test_interrupted_continuation_line_deep_in_a_log_entry_is_found(
+    folder: Path,
+) -> None:
+    output = _scan(folder, str(folder / "missing_end.txt"))
 
-    output = _scan(folder, str(path))
+    block = _entry(output, "missing_end.txt:31-61")
+    assert any("interrupted_log_line" in line for line in block)
+    assert "missing_end.txt:44  " not in output
+
+
+# A log entry that is too long (long_entries.txt)
+#
+# Line 2-201 is a log entry of exactly 200 log lines, line 202-402 one of
+# 201 log lines whose first log line ignore matches, and line 404-853 one
+# of 450 log lines with overheated on its last log line.
+
+
+@NOT_BUILT
+def test_log_entry_of_exactly_the_limit_is_not_flagged(folder: Path) -> None:
+    output = _scan(folder, str(folder / "long_entries.txt"))
+
+    block = _entry(output, "long_entries.txt:2-201")
+    assert not any("long_log_entry" in line for line in block)
+    assert any("show timeout" in line for line in block)
+
+
+@NOT_BUILT
+def test_log_entry_one_log_line_over_the_limit_is_a_critical_finding(
+    folder: Path,
+) -> None:
+    output = _scan(folder, str(folder / "long_entries.txt"))
 
     critical = output[: output.index("Static findings")]
-    block = _entry(critical, "long.txt:1-201")
+    block = _entry(critical, "long_entries.txt:202-402")
     assert any("long_log_entry" in line for line in block)
+    assert any("conflict: ignore heartbeat" in line for line in block)
 
 
 @NOT_BUILT
-def test_log_entry_at_the_limit_is_not_flagged(folder: Path) -> None:
-    path = _write(folder, "long.txt", _long_entry(199))
+def test_keyword_on_the_last_of_450_log_lines_is_found(folder: Path) -> None:
+    output = _scan(folder, str(folder / "long_entries.txt"))
 
-    output = _scan(folder, str(path))
+    block = _entry(output, "long_entries.txt:404-853")
+    assert any("must_show overheated" in line for line in block)
+    assert any("long_log_entry" in line for line in block)
+    assert any("coil overheated" in line for line in block)
+
+
+@NOT_BUILT
+def test_long_log_entries_are_counted_as_log_entries(folder: Path) -> None:
+    output = _scan(folder, str(folder / "long_entries.txt"))
+
+    assert "Read 854 log lines in 6 log entries from 1 file" in output
+
+
+@NOT_BUILT
+def test_limit_is_read_from_filtering_rules_yaml(folder: Path) -> None:
+    rules = folder / "filtering_rules.yaml"
+    text = rules.read_text(encoding="utf-8")
+    rules.write_text(text.replace("max_lines: 200", "max_lines: 450"), "utf-8")
+
+    output = _scan(folder, str(folder / "long_entries.txt"))
 
     assert "long_log_entry" not in output
+
+
+@NOT_BUILT
+def test_missing_limit_means_200(folder: Path) -> None:
+    rules = folder / "filtering_rules.yaml"
+    text = rules.read_text(encoding="utf-8")
+    rules.write_text(text.replace(", max_lines: 200", ""), "utf-8")
+
+    output = _scan(folder, str(folder / "long_entries.txt"))
+
+    assert not any(
+        "long_log_entry" in line for line in _entry(output, "long_entries.txt:2-201")
+    )
+    assert any(
+        "long_log_entry" in line for line in _entry(output, "long_entries.txt:202-402")
+    )
+
+
+# A log format changed mid-file (format_change.txt)
+#
+# Line 1-101 are 101 log entries; from line 102 the timestamp has moved to
+# the end of the log line, so line 101-401 become one log entry of 301 log
+# lines.
 
 
 @NOT_BUILT
 def test_changed_log_format_mid_file_is_found_as_a_long_log_entry(
     folder: Path,
 ) -> None:
-    lines = [f"{HEADER} ready"]
-    lines += [
-        f"quillon INFO ready 2026-01-01T09:{n // 60:02}:{n % 60:02}" for n in range(250)
-    ]
-    path = _write(folder, "changed.txt", "\n".join([*lines, END]) + "\n")
+    output = _scan(folder, str(folder / "format_change.txt"))
 
-    output = _scan(folder, str(path))
-
-    block = _entry(output, "changed.txt:1-251")
+    critical = output[: output.index("Static findings")]
+    block = _entry(critical, "format_change.txt:101-401")
     assert any("long_log_entry" in line for line in block)
+    assert any("must_show overheated" in line for line in block)
+    assert "Read 402 log lines in 102 log entries from 1 file" in output
+
+
+# Many log entries (many_entries.txt)
+#
+# 120 log entries, 30 seconds apart from 08:00:00, and the log request at
+# 09:00:00. Every tenth, from job 000, is an ERROR stack trace with timeout
+# twice; every tenth, from job 005, is WARN; the rest are INFO.
+
+
+@NOT_BUILT
+def test_flagged_log_entries_and_matches_are_counted(folder: Path) -> None:
+    output = _scan(folder, str(folder / "many_entries.txt"))
+
+    assert "Read 289 log lines in 121 log entries from 1 file" in output
+    assert "Findings: 12 flagged log entries, 24 matches" in output
+    assert "Selected by show_log_levels: 12 flagged log entries, 12 matches" in output
+
+
+@NOT_BUILT
+def test_time_period_reads_whole_log_entries_among_many(folder: Path) -> None:
+    # 08:15:00 to 08:29:59 holds job 030 to job 059.
+    output = _scan(
+        folder, str(folder / "many_entries.txt"), "--from", "08:15", "--to", "08:29"
+    )
+
+    assert "Findings: 3 flagged log entries, 6 matches" in output
+    assert "Selected by show_log_levels: 3 flagged log entries, 3 matches" in output
+    assert "job 029" not in output
+    assert "job 060" not in output
+    block = _entry(output, "many_entries.txt:121-125")
+    assert any("Caused by: quillon.SlotStalled" in line for line in block)
 
 
 # The HTML report
