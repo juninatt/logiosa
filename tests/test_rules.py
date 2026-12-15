@@ -52,7 +52,7 @@ entry_start:
   pattern: '^'
 
 # Recognises the log request. Change only if the log format changes.
-log_request:
+end_of_file_keywords:
   case_sensitive: true
   keywords: [fetched]
 """
@@ -102,7 +102,9 @@ def test_reads_every_list_and_rule(tmp_path: Path) -> None:
     )
     assert rules.effective_level == EffectiveLevelRule(": ", "[", "]")
     assert rules.timestamp == TimestampRule(1)
-    assert rules.log_request == KeywordList("log_request", ("fetched",), True)
+    assert rules.end_of_file_keywords == KeywordList(
+        "end_of_file_keywords", ("fetched",), True
+    )
     assert loaded.warnings == ()
 
 
@@ -234,39 +236,82 @@ def test_missing_timestamp_rule_stops(tmp_path: Path) -> None:
     assert "timestamp: is missing" in _load_error(tmp_path, VALID, log_format)
 
 
-def test_missing_log_request_list_stops(tmp_path: Path) -> None:
+def test_missing_end_of_file_keywords_list_stops(tmp_path: Path) -> None:
     log_format = FORMAT[: FORMAT.index("# Recognises")]
 
-    assert "log_request: is missing" in _load_error(tmp_path, VALID, log_format)
+    message = _load_error(tmp_path, VALID, log_format)
+
+    assert "end_of_file_keywords: is missing" in message
 
 
-def test_empty_log_request_list_is_allowed(tmp_path: Path) -> None:
+def test_empty_end_of_file_keywords_list_is_allowed(tmp_path: Path) -> None:
     log_format = FORMAT.replace("keywords: [fetched]", "keywords: []")
 
     loaded = load_filtering_rules(_write(tmp_path, VALID, log_format))
 
-    assert loaded.rules.log_request.keywords == ()
+    assert loaded.rules.end_of_file_keywords.keywords == ()
 
 
-def test_log_request_without_case_sensitive_gives_a_warning(tmp_path: Path) -> None:
-    log_format = FORMAT.replace("log_request:\n  case_sensitive: true", "log_request:")
+def test_end_of_file_keywords_without_case_sensitive_gives_a_warning(
+    tmp_path: Path,
+) -> None:
+    log_format = FORMAT.replace(
+        "end_of_file_keywords:\n  case_sensitive: true", "end_of_file_keywords:"
+    )
 
     loaded = load_filtering_rules(_write(tmp_path, VALID, log_format))
 
-    assert loaded.rules.log_request.case_sensitive is True
+    assert loaded.rules.end_of_file_keywords.case_sensitive is True
     assert loaded.warnings == (
-        "log_request: case_sensitive is missing; the list is case-sensitive",
+        "end_of_file_keywords: case_sensitive is missing; the list is case-sensitive",
     )
 
 
-def test_log_request_keyword_mistakes_name_log_format_yaml(tmp_path: Path) -> None:
+def test_end_of_file_keywords_mistakes_name_log_format_yaml(tmp_path: Path) -> None:
     log_format = FORMAT.replace("keywords: [fetched]", "keywords: [404, []]")
 
     message = _load_error(tmp_path, VALID, log_format)
 
     assert message.startswith(str(tmp_path / "log_format.yaml"))
+    assert "end_of_file_keywords > keywords > entry 1: 404 must be text" in message
+    assert "end_of_file_keywords > keywords > entry 2: the group" in message
+
+
+# The old name log_request, from version 1.0.0
+
+
+def test_old_name_log_request_is_read_with_a_warning(tmp_path: Path) -> None:
+    log_format = FORMAT.replace("end_of_file_keywords:", "log_request:")
+
+    loaded = load_filtering_rules(_write(tmp_path, VALID, log_format))
+
+    assert loaded.rules.end_of_file_keywords == KeywordList(
+        "end_of_file_keywords", ("fetched",), True
+    )
+    assert loaded.warnings == (
+        "log_format.yaml: log_request is an old name; rename it end_of_file_keywords",
+    )
+
+
+def test_both_names_stop_the_run(tmp_path: Path) -> None:
+    old = "log_request:\n  case_sensitive: true\n  keywords: [fetched]\n"
+
+    message = _load_error(tmp_path, VALID, FORMAT + old)
+
+    assert (
+        "log_request: is the old name of end_of_file_keywords; keep only "
+        "end_of_file_keywords"
+    ) in message
+
+
+def test_old_name_keyword_mistakes_name_the_old_name(tmp_path: Path) -> None:
+    log_format = FORMAT.replace("end_of_file_keywords:", "log_request:").replace(
+        "keywords: [fetched]", "keywords: [404]"
+    )
+
+    message = _load_error(tmp_path, VALID, log_format)
+
     assert "log_request > keywords > entry 1: 404 must be text" in message
-    assert "log_request > keywords > entry 2: the group" in message
 
 
 def test_missing_log_format_file_stops_and_says_where_it_looked(
@@ -293,7 +338,7 @@ def test_log_format_file_that_is_not_a_set_of_names_stops(tmp_path: Path) -> Non
 
     assert message.endswith(
         "the file: must hold the names effective_level, timestamp, "
-        "entry_start and log_request, each followed by a colon"
+        "entry_start and end_of_file_keywords, each followed by a colon"
     )
 
 

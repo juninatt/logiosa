@@ -3,9 +3,9 @@
 A log file covers a single day. It ends either with the log request that
 fetched the logs, or at the end of the day:
 
-- with the log request when a log line that the ``log_request`` list in
-  log_format.yaml matches has a timestamp at most 60 seconds before the
-  last timestamp of the file;
+- with the log request when a log line that the ``end_of_file_keywords``
+  list in log_format.yaml matches has a timestamp at most 60 seconds before
+  the last timestamp of the file;
 - at the end of the day when the last timestamp of the file has the time
   of day 23:55:00 UTC or later.
 
@@ -36,8 +36,8 @@ class EndOfFile:
         Args:
             moment: The timestamp of the log line, or None when it cannot be
                 read.
-            log_request: True when the ``log_request`` list matches the log
-                line.
+            log_request: True when the ``end_of_file_keywords`` list matches
+                the log entry.
         """
         if moment is None:
             return

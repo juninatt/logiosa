@@ -99,8 +99,8 @@ class Decision:
         ignored: Every ``ignore`` keyword that matched the log line.
         levels: The effective log level and embedded log levels found.
         timestamp: The timestamp of the log line.
-        log_request: True when the ``log_request`` list in log_format.yaml
-            matches the log line.
+        log_request: True when the ``end_of_file_keywords`` list in
+            log_format.yaml matches the log entry.
     """
 
     shown: bool
@@ -139,7 +139,7 @@ class LogLineFilter:
         self._must_show = _KeywordMatcher(rules.must_show)
         self._show = _KeywordMatcher(rules.show)
         self._ignore = _KeywordMatcher(rules.ignore)
-        self._log_request = _KeywordMatcher(rules.log_request)
+        self._log_request = _KeywordMatcher(rules.end_of_file_keywords)
         self._show_log_levels = frozenset(rules.show_log_levels)
         self._critical = rules.critical
         self._max_entry_lines = rules.max_entry_lines

@@ -212,7 +212,7 @@ changes, and one log format can serve several sets of filter lists.
 
 **Decision:** A log file covers a single day and ends either with the log
 request that fetched the logs, or at the end of the day. It ends with the
-log request when a log line that the `log_request` list in
+log request when a log line that the `end_of_file_keywords` list in
 `log_format.yaml` matches has a timestamp at most 60 seconds before the last
 timestamp of the file. It reaches the end of the day when its last
 timestamp is 23:55:00 UTC or later. A log file that ends neither way is
@@ -229,7 +229,7 @@ to a time of day, so a time period must not hide it.
 
 - A log file without any readable timestamp is not checked; its log lines
   are found by `invalid_timestamp`.
-- An empty `log_request` list means that the newest log file always gets
+- An empty `end_of_file_keywords` list means that the newest log file always gets
   the finding.
 - Comparing several log files by their timestamps comes later.
 
@@ -313,7 +313,7 @@ mechanism that selects or hides decides whole log entries:
 - the effective log level and the timestamp are read from the first log
   line, and only the first log line is checked by `missing_log_level`,
   `invalid_log_level` and `invalid_timestamp`;
-- the keyword lists, the `log_request` list and `embedded_log_level`
+- the keyword lists, the `end_of_file_keywords` list and `embedded_log_level`
   search every log line of the log entry;
 - `interrupted_log_line` checks every log line, and a timestamp of the
   form of the first log line anywhere on a continuation line counts as a
@@ -358,3 +358,20 @@ like the other static rules.
 - A continuation line that holds a timestamp of the same form, such as a
   message quoting a time, is found as an interrupted log line.
 - A whole stack trace is held in memory while it is decided.
+
+## D-024 The list of the log request is named end_of_file_keywords (2026-12-15)
+
+**Decision:** The keyword list in `log_format.yaml` that recognises the log
+request, which ends the log file of the day the logs were fetched, is named
+`end_of_file_keywords`. Its name in version 1.0.0, `log_request`, is still
+read, with a warning that names the new one. A file with both names stops
+the run.
+
+**Why:** The list is used to tell whether a log file has its end, which
+`missing_end_of_file` checks. "File" rather than "log" keeps the name from
+being read as being about every log line or log entry.
+
+**Consequences:**
+
+- A `log_format.yaml` written for version 1.0.0 keeps working and gets one
+  more warning until the list is renamed.

@@ -28,7 +28,9 @@ RULES = FilteringRules(
     ),
     effective_level=EffectiveLevelRule(": ", "[", "]"),
     timestamp=TimestampRule(1),
-    log_request=KeywordList("log_request", ("fetched",), case_sensitive=True),
+    end_of_file_keywords=KeywordList(
+        "end_of_file_keywords", ("fetched",), case_sensitive=True
+    ),
 )
 
 

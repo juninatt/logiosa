@@ -12,8 +12,10 @@ log_format.yaml, in the same folder, says how the log files are written:
 the ``effective_level`` rule that finds the log line's own log level, the
 ``timestamp`` rule that says where the timestamp stands, the
 ``entry_start`` rule whose pattern marks the first log line of a log entry,
-and the ``log_request`` list that recognises the log request ending the log
-file of the day the logs were fetched. It changes only when the log format
+and the ``end_of_file_keywords`` list that recognises the log request
+ending the log file of the day the logs were fetched. The list was named
+``log_request`` in version 1.0.0; that name is still read, with a warning
+that names the new one. It changes only when the log format
 changes. Without ``entry_start`` every log line is a log entry of its own,
 and a warning says so, so that log_format.yaml files written before the rule
 existed keep working.
@@ -55,9 +57,15 @@ _FILTERING_NAMES = (
     "show_log_levels",
     "static_rules",
 )
-_LOG_REQUEST = "log_request"
+_END_OF_FILE_KEYWORDS = "end_of_file_keywords"
+_OLD_END_OF_FILE_KEYWORDS = "log_request"
 _ENTRY_START = "entry_start"
-_LOG_FORMAT_NAMES = ("effective_level", "timestamp", _ENTRY_START, _LOG_REQUEST)
+_LOG_FORMAT_NAMES = (
+    "effective_level",
+    "timestamp",
+    _ENTRY_START,
+    _END_OF_FILE_KEYWORDS,
+)
 
 LOG_FORMAT_FILE = "log_format.yaml"
 
@@ -177,8 +185,9 @@ class FilteringRules:
             effective log level.
         timestamp: The rule from log_format.yaml that says where the
             timestamp stands.
-        log_request: The keywords from log_format.yaml that recognise the
-            log request.
+        end_of_file_keywords: The keywords from log_format.yaml that
+            recognise the log request, which ends the log file of the day
+            the logs were fetched.
         entry_start: The rule from log_format.yaml that says where a log
             entry begins, or None when every log line is a log entry of its
             own.
@@ -194,7 +203,7 @@ class FilteringRules:
     critical: CriticalFlags
     effective_level: EffectiveLevelRule
     timestamp: TimestampRule
-    log_request: KeywordList
+    end_of_file_keywords: KeywordList
     entry_start: EntryStartRule | None = None
     max_entry_lines: int = DEFAULT_MAX_ENTRY_LINES
 
@@ -267,7 +276,8 @@ class _LogFormatFile(_Strict):
     effective_level: _EffectiveLevelFile
     timestamp: _TimestampFile
     entry_start: _EntryStartFile | None = None
-    log_request: _KeywordListFile
+    end_of_file_keywords: _KeywordListFile | None = None
+    log_request: _KeywordListFile | None = None
 
 
 def load_filtering_rules(path: Path) -> LoadedRules:
@@ -299,7 +309,7 @@ def load_filtering_rules(path: Path) -> LoadedRules:
         _fail(path, described + problems)
     if problems:
         _fail(path, problems)
-    log_format = _load_log_format(path.parent / LOG_FORMAT_FILE)
+    log_format, end_of_file = _load_log_format(path.parent / LOG_FORMAT_FILE)
 
     warnings = [
         f"{name}: case_sensitive is missing; the list is case-sensitive"
@@ -311,9 +321,15 @@ def load_filtering_rules(path: Path) -> LoadedRules:
             f"{LOG_FORMAT_FILE}: {_ENTRY_START} is missing; every log line is a "
             "log entry of its own"
         )
-    if log_format.log_request.case_sensitive is None:
+    if log_format.end_of_file_keywords is None:
         warnings.append(
-            f"{_LOG_REQUEST}: case_sensitive is missing; the list is case-sensitive"
+            f"{LOG_FORMAT_FILE}: {_OLD_END_OF_FILE_KEYWORDS} is an old name; "
+            f"rename it {_END_OF_FILE_KEYWORDS}"
+        )
+    if end_of_file.case_sensitive is None:
+        warnings.append(
+            f"{_END_OF_FILE_KEYWORDS}: case_sensitive is missing; the list is "
+            "case-sensitive"
         )
     warnings += [
         f"show_log_levels: {value} is not in accepted_log_levels; "
@@ -344,7 +360,7 @@ def load_filtering_rules(path: Path) -> LoadedRules:
             rule.after, rule.brackets[0], rule.brackets[1]
         ),
         timestamp=TimestampRule(log_format.timestamp.word),
-        log_request=_keyword_list(_LOG_REQUEST, log_format.log_request),
+        end_of_file_keywords=_keyword_list(_END_OF_FILE_KEYWORDS, end_of_file),
         entry_start=(
             None
             if log_format.entry_start is None
@@ -357,16 +373,32 @@ def load_filtering_rules(path: Path) -> LoadedRules:
     return LoadedRules(rules, tuple(warnings))
 
 
-def _load_log_format(path: Path) -> _LogFormatFile:
-    """Read and check log_format.yaml."""
+def _load_log_format(path: Path) -> tuple[_LogFormatFile, _KeywordListFile]:
+    """Read and check log_format.yaml.
+
+    Returns the file and its ``end_of_file_keywords`` list, which may stand
+    under its old name ``log_request``, but not under both names.
+    """
     data = _read(path)
-    problems = _keyword_problems(_LOG_REQUEST, _raw_keywords(data, _LOG_REQUEST))
+    problems = [
+        problem
+        for name in (_END_OF_FILE_KEYWORDS, _OLD_END_OF_FILE_KEYWORDS)
+        for problem in _keyword_problems(name, _raw_keywords(data, name))
+    ]
     try:
         parsed = _LogFormatFile.model_validate(data)
     except ValidationError as error:
         described = [_describe(e, _LOG_FORMAT_NAMES) for e in error.errors()]
         _fail(path, described + problems)
-    if problems:
+    end_of_file = parsed.end_of_file_keywords or parsed.log_request
+    if parsed.end_of_file_keywords is not None and parsed.log_request is not None:
+        problems.append(
+            f"{_OLD_END_OF_FILE_KEYWORDS}: is the old name of "
+            f"{_END_OF_FILE_KEYWORDS}; keep only {_END_OF_FILE_KEYWORDS}"
+        )
+    elif end_of_file is None:
+        problems.append(f"{_END_OF_FILE_KEYWORDS}: is missing")
+    if problems or end_of_file is None:
         _fail(path, problems)
     if parsed.entry_start is not None:
         try:
@@ -379,7 +411,7 @@ def _load_log_format(path: Path) -> _LogFormatFile:
                     f"expression: {error}"
                 ],
             )
-    return parsed
+    return parsed, end_of_file
 
 
 def _read(path: Path) -> object:
@@ -490,7 +522,7 @@ def _expected_section(
             f"the file: must hold the names {', '.join(names[:-1])} and "
             f"{names[-1]}, each followed by a colon"
         )
-    if loc[0] in (*_KEYWORD_LISTS, _LOG_REQUEST):
+    if loc[0] in (*_KEYWORD_LISTS, _END_OF_FILE_KEYWORDS, _OLD_END_OF_FILE_KEYWORDS):
         return (
             f"{where}: must have case_sensitive and keywords under it, for "
             f"example {where}: {{case_sensitive: true, keywords: [a, b]}}"
@@ -521,7 +553,7 @@ def _allowed_names(loc: tuple[object, ...], names: tuple[str, ...]) -> str:
     """Name what may stand at the level of the last part of ``loc``."""
     if len(loc) <= 1:
         return ", ".join(names)
-    if loc[0] in (*_KEYWORD_LISTS, _LOG_REQUEST):
+    if loc[0] in (*_KEYWORD_LISTS, _END_OF_FILE_KEYWORDS, _OLD_END_OF_FILE_KEYWORDS):
         return "case_sensitive, match_part_of_words, keywords"
     if loc[0] == "static_rules":
         if len(loc) == 2:

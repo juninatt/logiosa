@@ -62,7 +62,7 @@ entry_start:
   pattern: '^'
 
 # Recognises the log request. Change only if the log format changes.
-log_request:
+end_of_file_keywords:
   case_sensitive: true
   keywords: [fetched]
 """
@@ -213,7 +213,9 @@ def _filter(ignore: KeywordList) -> LogLineFilter:
             critical=_QUIET,
             effective_level=EffectiveLevelRule(": ", "[", "]"),
             timestamp=TimestampRule(1),
-            log_request=KeywordList("log_request", ("fetched",), case_sensitive=True),
+            end_of_file_keywords=KeywordList(
+                "end_of_file_keywords", ("fetched",), case_sensitive=True
+            ),
         )
     )
 

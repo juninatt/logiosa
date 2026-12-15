@@ -76,7 +76,7 @@ timestamp:
   word: 1
 entry_start:
   pattern: '\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d'
-log_request:
+end_of_file_keywords:
   case_sensitive: true
   keywords: [logs-fetched]
 ```

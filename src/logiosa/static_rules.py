@@ -51,8 +51,8 @@ _FINDS = {
     ),
     "missing_end_of_file": (
         "a log file that lacks its end, found on its last log entry: no log "
-        "request from the log_request list in log_format.yaml within the last "
-        "60 seconds, and a last timestamp before 23:55 UTC"
+        "request from the end_of_file_keywords list in log_format.yaml within "
+        "the last 60 seconds, and a last timestamp before 23:55 UTC"
     ),
     "long_log_entry": (
         "a log entry with more log lines than max_lines under long_log_entry "

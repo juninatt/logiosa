@@ -47,7 +47,7 @@ timestamp:
 # Every log line is a log entry of its own.
 entry_start:
   pattern: '^'
-log_request:
+end_of_file_keywords:
   case_sensitive: true
   keywords: [fetched]
 """
