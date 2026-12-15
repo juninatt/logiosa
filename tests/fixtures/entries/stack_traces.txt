@@ -1,0 +1,14 @@
+2026-01-01T08:00:01.000000+0000 LANTERN-K7-000123 quillon: [INFO] spool ready
+2026-01-01T08:00:02.000000+0000 LANTERN-K7-000123 quillon: [ERROR] spool failed
+    at quillon.Spool.rotate(Spool.java:42)
+    at quillon.Main.run(Main.java:7)
+Caused by: quillon.SlotStalled: slot 4 timeout after retry
+2026-01-01T08:00:03.000000+0000 LANTERN-K7-000123 spindle: [WARN] spindle overheated
+    sensor 2 overheated
+    sensor 3 overheated
+2026-01-01T08:00:03.500000+0000 LANTERN-K7-000123 spindle: [WARN] spindle slow
+    sensor 4 drifting
+2026-01-01T08:00:04.000000+0000 LANTERN-K7-000123 quillon: [INFO] heartbeat
+2026-01-01T08:00:05.000000+0000 LANTERN-K7-000123 quillon: [INFO] job done
+    note: [ERROR] code 7 was retried, error cleared
+2026-01-01T23:58:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] logs fetched

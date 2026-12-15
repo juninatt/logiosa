@@ -1,0 +1,18 @@
+# Invented log format for the tests of log entries over several log lines.
+effective_level:
+  after: ": "
+  brackets: "[]"
+timestamp:
+  word: 1
+
+# A log entry begins with a log line that matches this pattern, matched from
+# the start of the log line. Every other log line belongs to the log entry
+# before it. missing_log_level, invalid_log_level and invalid_timestamp are
+# checked only on the first log line of a log entry.
+entry_start:
+  pattern: '\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}\+\d{4} '
+
+log_request:
+  case_sensitive: true
+  match_part_of_words: false
+  keywords: [fetched]

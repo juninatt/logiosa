@@ -1,0 +1,6 @@
+2026-01-01T08:59:58.000000+0000 LANTERN-K7-000123 quillon: [INFO] before
+2026-01-01T08:59:59.000000+0000 LANTERN-K7-000123 quillon: [ERROR] spool failed
+    at quillon.Spool.rotate(Spool.java:42)
+Caused by: quillon.SlotStalled: sensor overheated
+2026-01-01T09:00:01.000000+0000 LANTERN-K7-000123 quillon: [INFO] after
+2026-01-01T23:58:00.000000+0000 LANTERN-K7-000123 quillon: [INFO] logs fetched

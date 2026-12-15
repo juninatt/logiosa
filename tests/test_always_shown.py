@@ -536,3 +536,91 @@ def test_neither_ignore_nor_the_time_period_hides_a_log_file_that_lacks_its_end(
     output = result.output.splitlines()
     assert f"  a.log:2  {lines[1]}" in output
     assert "Static findings (1)" in output
+
+
+# Log entries over several log lines: the whole log entry is always shown
+
+
+_ENTRY_FIXTURES = Path(__file__).parent / "fixtures" / "entries"
+
+_ENTRIES_NOT_BUILT = pytest.mark.xfail(
+    reason="log entries over several log lines are not built yet", strict=True
+)
+
+
+def _scan_entries(tmp_path: Path, log_file: str, *args: str) -> str:
+    """Run ``lo scan`` on one invented log file over several log lines."""
+    for path in _ENTRY_FIXTURES.iterdir():
+        (tmp_path / path.name).write_bytes(path.read_bytes())
+    result = CliRunner().invoke(
+        app,
+        [
+            "scan",
+            str(tmp_path / log_file),
+            *args,
+            "--rules",
+            str(tmp_path / "filtering_rules.yaml"),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+@_ENTRIES_NOT_BUILT
+def test_must_show_in_a_continuation_line_shows_the_entry_that_ignore_matches(
+    tmp_path: Path,
+) -> None:
+    output = _scan_entries(tmp_path, "ignored_first_line.txt")
+
+    critical = output[: output.index("Static findings")]
+    assert "ignored_first_line.txt:1-2  " in critical
+    assert "sensor 2 overheated" in critical
+    assert "conflict: ignore heartbeat" in critical
+
+
+@_ENTRIES_NOT_BUILT
+def test_embedded_log_level_in_a_continuation_line_is_shown_despite_ignore(
+    tmp_path: Path,
+) -> None:
+    output = _scan_entries(tmp_path, "ignored_first_line.txt")
+
+    static = output[output.index("Static findings") : output.index("Findings (")]
+    assert "ignored_first_line.txt:3-4  " in static
+    assert "retried, error cleared" in static
+
+
+@_ENTRIES_NOT_BUILT
+def test_log_lines_before_the_first_entry_are_always_shown(tmp_path: Path) -> None:
+    output = _scan_entries(tmp_path, "cut_first_line.txt")
+
+    critical = output[: output.index("Static findings")]
+    assert "cut_first_line.txt:1  overheated, retrying spool" in critical
+
+
+@_ENTRIES_NOT_BUILT
+def test_long_log_entry_is_shown_although_ignore_matches_its_first_line(
+    tmp_path: Path,
+) -> None:
+    header = "2026-01-01T08:00:01.000000+0000 LANTERN-K7-000123 quillon: [INFO]"
+    end = "2026-01-01T23:58:00.000000+0000 LANTERN-K7-000123 quillon: [INFO]"
+    lines = [f"{header} heartbeat", *(f"    frame {n}" for n in range(200))]
+    (tmp_path / "long.txt").write_text(
+        "\n".join([*lines, f"{end} logs fetched"]) + "\n", encoding="utf-8"
+    )
+
+    output = _scan_entries(tmp_path, "long.txt")
+
+    critical = output[: output.index("Static findings")]
+    assert "long.txt:1-201  " in critical
+    assert "long_log_entry" in critical
+
+
+@_ENTRIES_NOT_BUILT
+def test_critical_match_in_an_entry_outside_the_time_period_is_counted(
+    tmp_path: Path,
+) -> None:
+    output = _scan_entries(tmp_path, "period.txt", "--to", "08:59:58")
+
+    assert "sensor overheated" not in output
+    outside = next(line for line in output.splitlines() if "Outside" in line)
+    assert "1 critical finding" in outside
