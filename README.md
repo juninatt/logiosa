@@ -105,7 +105,9 @@ lo scan logs\*.log.gz --html report.html
 The report is one file that fetches nothing, so it opens without a
 connection and can be passed on as it is. Within each group the log lines
 stand under a heading for each list or rule that matched them, and what
-matched is coloured. Each group can be folded away with a click on its
+matched is coloured. Each log line shows its line number in the log file,
+and under each heading the name of the log file stands where it changes.
+Each group can be folded away with a click on its
 heading, which keeps its counts; every group is expanded when the report
 opens, and the search expands a folded group to show a hit. The search
 marks the log lines it matches and hides nothing. With `--html` the terminal shows only incomplete input, the

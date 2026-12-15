@@ -18,8 +18,10 @@ the pointer rests on it. What matched is coloured within the log entry; an
 
 Each group shows its log entries in a coloured badge and their matches
 beside it; each heading counts its log entries and the matches of its list
-or static rule and value; each log entry shows its own number of matches
-next to its button.
+or static rule and value. Each log line shows its line number in the log
+file at its left edge, outside its text, so the search and copying skip
+it; under each heading the name of the log file stands where the log
+entries change from one log file to the next.
 
 A log entry over several log lines can be collapsed with its button, so
 that only its first log line and the log lines with a match stay shown,
@@ -227,7 +229,11 @@ def _group(
         )
         yield f"<h3>{label} ({entries}, {_plural(found, 'match')})</h3>"
         yield '<div class="lines">'
+        log_file = None
         for item in items:
+            if item.entry.source != log_file:
+                log_file = item.entry.source
+                yield f'<div class="file-name">{html.escape(log_file)}</div>'
             yield _log_entry(item)
         yield "</div>"
     yield "</details>"
@@ -245,14 +251,15 @@ def _log_entry(item: ShownLogEntry) -> str:
     entry = item.entry
     where = html.escape(entry.place)
     first, *rest = _marked(entry.text, item.decision).split(SEPARATOR)
-    lines = [f'<div class="line">{first}</div>']
+    lines = [f'<div class="line" data-line="{entry.line_no}">{first}</div>']
     hidden = 0
     for line, marked in zip(entry.lines[1:], rest, strict=True):
+        number = f'data-line="{line.line_no}"'
         if "<mark" in marked or line.broken_bytes or not line.line_ending:
-            lines.append(f'<div class="line">{marked}</div>')
+            lines.append(f'<div class="line" {number}>{marked}</div>')
         else:
             hidden += 1
-            lines.append(f'<div class="line plain">{marked}</div>')
+            lines.append(f'<div class="line plain" {number}>{marked}</div>')
     if hidden:
         noun = "log line" if hidden == 1 else "log lines"
         lines.insert(
@@ -264,12 +271,8 @@ def _log_entry(item: ShownLogEntry) -> str:
         )
     else:
         button = '<span class="fold"></span>'
-    count = item.decision.match_count
-    number = (
-        f'<span class="match-count" title="{_plural(count, "match")}">{count}</span>'
-    )
     return (
-        f'<div class="entry" title="{where}">{button}{number}'
+        f'<div class="entry" title="{where}">{button}'
         f'<div class="entry-lines">{"".join(lines)}</div></div>'
     )
 
@@ -442,9 +445,10 @@ details.group { border-left-width: 6px; }
 .matches {
   margin-left: 0.5rem; font-size: 0.95rem; font-weight: normal; color: var(--muted);
 }
-.match-count {
-  flex: none; min-width: 2.2em; padding: 3px 4px 0 0; text-align: right;
-  font-size: 0.75rem; color: var(--muted);
+.file-name {
+  padding: 3px 8px; font-size: 0.8rem; font-weight: 600; color: var(--muted);
+  background: var(--accent-soft); border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
 .critical .count { background: var(--critical); }
 .static .count { background: var(--static); }
@@ -467,6 +471,12 @@ details:not([open]) .folded { display: inline; }
 .line {
   font-family: ui-monospace, "Cascadia Mono", monospace; font-size: 0.82rem;
   white-space: pre; padding: 2px 8px; min-height: 1.2em;
+}
+/* The line number is not text of the log line: search and copy skip it. */
+.line::before {
+  content: attr(data-line); display: inline-block; min-width: 6ch;
+  margin-right: 1.25ch; text-align: right; color: var(--muted);
+  user-select: none;
 }
 .hidden-note {
   display: none; padding: 0 8px; font-size: 0.8rem; font-style: italic;

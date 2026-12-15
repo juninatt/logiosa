@@ -36,11 +36,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every group of the HTML report, critical findings and static findings
   too, can be folded away with a click on its heading; every group is
   expanded when the report opens.
+- Each log line in the HTML report shows its line number in the log file,
+  and the name of the log file stands where the log file changes under a
+  heading.
 - The summary states the log lines and the log entries read, and the count
   outside the time period counts log entries.
 - Each group and the summary state the flagged log entries, the log entries
-  with at least one match, and their matches; each shown log entry states
-  its number of matches, and each value matched more than once its count.
+  with at least one match, and their matches; in the terminal each shown
+  log entry states its number of matches, and each value matched more than
+  once its count.
 - The list `log_request` in `log_format.yaml` is renamed
   `end_of_file_keywords`. The old name is still read, with a warning.
 

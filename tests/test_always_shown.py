@@ -681,7 +681,7 @@ def test_collapsing_a_log_entry_never_hides_a_log_line_with_a_match(
     body = page[page.index("<body>") :]
 
     plain = [
-        line.split("</div>")[0] for line in body.split('<div class="line plain">')[1:]
+        line.split("</div>")[0] for line in body.split('<div class="line plain" ')[1:]
     ]
     assert all("<mark" not in line for line in plain)
     assert "collapsed" not in body[: body.index("<script>")]
@@ -696,9 +696,9 @@ def test_damaged_continuation_line_stays_shown_when_collapsed(tmp_path: Path) ->
     _scan_entries(tmp_path, "damaged.txt", "--html", str(report))
     page = report.read_text(encoding="utf-8")
 
-    assert '<div class="line plain">    frame 1</div>' in page
-    assert '<div class="line">    frame \ufffd2</div>' in page
-    assert '<div class="line">    frame 3</div>' in page
+    assert '<div class="line plain" data-line="2">    frame 1</div>' in page
+    assert '<div class="line" data-line="3">    frame \ufffd2</div>' in page
+    assert '<div class="line" data-line="4">    frame 3</div>' in page
 
 
 # Dynamic mode: nothing stops being a critical finding or a static finding

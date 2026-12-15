@@ -368,6 +368,12 @@ like the other static rules.
   message quoting a time, is found as an interrupted log line.
 - A whole stack trace is held in memory while it is decided.
 
+**Changed (2026-12-15):** In the HTML report the number of matches beside
+each log entry is replaced by the line number of each log line in the log
+file, with the name of the log file where it changes under a heading, so a
+log line can be found in the original file. The terminal still writes
+`matches: N` per log entry.
+
 ## D-024 The list of the log request is named end_of_file_keywords (2026-12-15)
 
 **Decision:** The keyword list in `log_format.yaml` that recognises the log

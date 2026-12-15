@@ -195,14 +195,8 @@ def test_log_line_stands_under_every_heading_it_matches_across_groups(
     assert "show_log_levels: WARN (2 log entries, 2 matches)" in _section(
         page, "Selected by show_log_levels"
     )
-    entry = (
-        'a.log:8"><span class="fold"></span>'
-        '<span class="match-count" title="3 matches">3</span>'
-    )
-    assert (
-        page.count(f'{entry}<div class="entry-lines"><div class="line">{shown[:20]}')
-        == 3
-    )
+    entry = 'a.log:8"><span class="fold"></span><div class="entry-lines">'
+    assert page.count(f'{entry}<div class="line" data-line="8">{shown[:20]}') == 3
 
 
 def test_show_keyword_that_ignore_cancels_gets_no_heading(folder: Path) -> None:
@@ -315,3 +309,55 @@ def test_each_group_has_the_colour_of_its_matches(folder: Path) -> None:
     assert '<details class="group findings" open>' in page
     assert '<details class="group show-log-levels" open>' in page
     assert '<div class="bar"><h1>Logiosa report</h1></div>' in page
+
+
+# Line numbers of the log file, and the file name where the file changes
+
+
+def test_each_log_line_shows_its_line_number_in_the_log_file(folder: Path) -> None:
+    page = _report(folder)
+
+    assert '<div class="line" data-line="2">2026-01-01T08:00:02 ' in page
+    assert '<div class="line" data-line="9">2026-01-01T08:00:09 ' in page
+    assert "match-count" not in page
+
+
+def test_continuation_lines_show_their_own_line_numbers(folder: Path) -> None:
+    (folder / "log_format.yaml").write_text(
+        LOG_FORMAT.replace("pattern: '^'", "pattern: '\\d{4}-'"), encoding="utf-8"
+    )
+    (folder / "a.log").write_text(
+        "2026-01-01T08:00:01 quillon: [INFO] ready\n"
+        "2026-01-01T08:00:02 quillon: [INFO] TimeOut on slot 4\n"
+        "    at quillon.Spool.rotate(Spool.java:42)\n"
+        "    at quillon.Spool.run(Spool.java:7)\n"
+        "2026-01-01T08:00:10 quillon: [INFO] logs fetched\n",
+        encoding="utf-8",
+    )
+
+    page = _report(folder)
+
+    assert '<div class="line" data-line="2">2026-01-01T08:00:02 ' in page
+    assert '<div class="line plain" data-line="3">    at quillon.Spool.rotate' in page
+    assert '<div class="line plain" data-line="4">    at quillon.Spool.run' in page
+
+
+def test_file_name_stands_where_the_log_file_changes(folder: Path) -> None:
+    (folder / "b.log").write_text(
+        "2026-01-02T07:00:01 quillon: [INFO] TimeOut on slot 1\n"
+        "2026-01-02T07:00:02 quillon: [INFO] TimeOut on slot 2\n",
+        encoding="utf-8",
+    )
+    result = runner.invoke(app, ["scan", "a.log", "b.log", "--html", "report.html"])
+    assert result.exit_code == 0, result.output
+    page = (folder / "report.html").read_text(encoding="utf-8")
+    critical = _section(page, "Critical findings")
+    heading = critical[critical.index("must_show: TimeOut") :]
+    heading = heading[: heading.find("<h3>") if "<h3>" in heading else None]
+
+    parts = heading.split('<div class="file-name">')[1:]
+
+    assert [part.split("</div>")[0] for part in parts] == ["a.log", "b.log"]
+    assert 'a.log:2"' in parts[0] and 'a.log:9"' in parts[0]
+    assert 'b.log:1"' in parts[1] and 'b.log:2"' in parts[1]
+    assert "a.log:" not in parts[1]
