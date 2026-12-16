@@ -28,6 +28,11 @@ level, such as ``[INFO]``; a broken effective log level is searched like the
 rest of the log line. Each keyword list decides letter case with
 ``case_sensitive`` and matching part of a word with ``match_part_of_words``;
 without it a keyword matches whole words only.
+
+An all rule matches a log entry only when every part matches somewhere in
+it, in any order; any form of a part counts. Its match names the rule as
+in the fields of lo ui, such as ``all: timeout, slot 4``, and holds every
+place a part matches, so each place counts as a match.
 """
 
 import re
@@ -37,7 +42,7 @@ from dataclasses import dataclass, field, replace
 from logiosa.entries import SEPARATOR
 from logiosa.io import LogLine
 from logiosa.levels import LogLevelFinder, LogLevels
-from logiosa.rules import FilteringRules, KeywordList
+from logiosa.rules import FilteringRules, KeywordList, all_rule_label
 from logiosa.timestamps import Timestamp, TimestampReader
 
 _WORD_CHARACTER = re.compile(r"\w")
@@ -307,58 +312,75 @@ class LogLineFilter:
 
 
 class _KeywordMatcher:
-    """Finds which keywords of one keyword list match a log line.
+    """Finds which keywords and all rules of one keyword list match a log line.
 
     A quick check rejects most log lines first: for a case-sensitive list,
     whether the keyword text occurs at all; otherwise one combined pattern
-    of the plain keywords in any letter case. Both find every log line the
-    exact check finds, and more, so the quick check never loses a match.
-    Only then is each keyword checked exactly, so that every matching
-    keyword is reported.
+    of the plain keywords and every form of the all rules in any letter
+    case. Both find every log line the exact check finds, and more, so the
+    quick check never loses a match. Only then is each keyword checked
+    exactly, so that every matching keyword is reported.
     """
 
     def __init__(self, keyword_list: KeywordList) -> None:
         self._case_sensitive = keyword_list.case_sensitive
         flags = 0 if self._case_sensitive else re.IGNORECASE
         part = keyword_list.match_part_of_words
-        self._patterns = [
-            (keyword, re.compile(_pattern(keyword, part), flags))
-            for keyword in dict.fromkeys(keyword_list.keywords)
-        ]
+        forms = [form for rule in keyword_list.all_rules for f in rule for form in f]
+        self._compiled = {
+            keyword: re.compile(_pattern(keyword, part), flags)
+            for keyword in dict.fromkeys((*keyword_list.keywords, *forms))
+        }
+        self._keywords = tuple(dict.fromkeys(keyword_list.keywords))
+        self._all_rules = tuple(
+            (all_rule_label(rule), rule) for rule in keyword_list.all_rules
+        )
         self._any = (
-            re.compile("|".join(re.escape(k) for k, _ in self._patterns), flags)
-            if self._patterns
+            re.compile("|".join(re.escape(k) for k in self._compiled), flags)
+            if self._compiled
             else None
         )
 
     def matches(
         self, parts: Sequence[tuple[int, str]]
     ) -> tuple[tuple[str, tuple[Span, ...]], ...]:
-        """Return every keyword that matches the parts of a log line, and where.
+        """Return every keyword and all rule that matches a log line, and where.
 
         Args:
             parts: The parts of the log line to search, each with the
                 position on the log line where it starts.
 
         Returns:
-            Each matching keyword with every position where it stands on
-            the log line.
+            Each matching keyword, then each matching all rule by its name,
+            with every position where it, or a part of it, stands on the
+            log line.
         """
-        case_sensitive = self._case_sensitive
-        if not case_sensitive:
+        if not self._case_sensitive:
             found = self._any
             if found is None or not any(found.search(part) for _, part in parts):
                 return ()
-        result = []
-        for keyword, pattern in self._patterns:
-            spans = tuple(
-                (offset + match.start(), offset + match.end())
-                for offset, part in parts
-                if not case_sensitive or keyword in part
-                for match in pattern.finditer(part)
-            )
-            if spans:
-                result.append((keyword, spans))
+        cache: dict[str, tuple[Span, ...]] = {}
+
+        def spans(keyword: str) -> tuple[Span, ...]:
+            if keyword not in cache:
+                pattern = self._compiled[keyword]
+                cache[keyword] = tuple(
+                    (offset + match.start(), offset + match.end())
+                    for offset, part in parts
+                    if not self._case_sensitive or keyword in part
+                    for match in pattern.finditer(part)
+                )
+            return cache[keyword]
+
+        result = [(keyword, spans(keyword)) for keyword in self._keywords]
+        result = [(keyword, found) for keyword, found in result if found]
+        for label, rule in self._all_rules:
+            per_part = [
+                tuple(span for form in forms for span in spans(form)) for forms in rule
+            ]
+            if all(per_part):
+                places = sorted({span for found in per_part for span in found})
+                result.append((label, tuple(places)))
         return tuple(result)
 
 

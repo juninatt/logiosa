@@ -87,6 +87,10 @@ docstrings, all Markdown files, commit messages, CLI help and output.
     it;
   - `ignore`: the log line is hidden, except a critical finding, a static
     finding or a log line that `show_log_levels` selects.
+  - An all rule, `all: [part, part, ...]`, in any of the three lists acts
+    as a keyword of its list that matches only when every part matches
+    somewhere in the log entry; a part in square brackets is a group of
+    forms of which any one counts (D-026).
 
 - **Command:** `lo scan` takes the input and reads `filtering_rules.yaml`
   from the current folder or from `--rules`, and `log_format.yaml` from the

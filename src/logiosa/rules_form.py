@@ -9,7 +9,10 @@ but never written, and log_format.yaml is never touched.
 The keywords of a list are one text, one entry per line: a single keyword,
 or a group whose keywords are separated by commas. A keyword in double
 quotes is read as written, so ``"retry, giving up"`` is one keyword with a
-comma; two double quotes inside the quotes stand for one.
+comma; two double quotes inside the quotes stand for one. A line that
+begins with ``all:`` is an all rule, its parts separated by commas and a
+group of forms in square brackets, such as ``all: [failed, FAILED], slot 4``;
+a keyword with a square bracket is then written in double quotes.
 
 Saving writes only the values that changed, with ruamel.yaml, a library
 that keeps the comments and layout of a YAML file. Before the file is
@@ -36,12 +39,15 @@ from logiosa.rules import (
     KEYWORD_LISTS,
     STATIC_RULES,
     RulesError,
+    all_rule_label,
     load_filtering_rules,
 )
 
 HISTORY_FOLDER = "rules_history"
 
-_Entry = str | list[str]
+_Part = str | list[str]
+_Entry = str | list[str] | dict[str, list[_Part]]
+_ALL = "all:"
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,8 +272,21 @@ def less_critical(before: RulesForm, after: RulesForm) -> list[str]:
 def _keywords(name: str, text: str) -> list[str]:
     keywords: list[str] = []
     for entry in parse_keywords(name, text)[0]:
-        keywords.extend(entry if isinstance(entry, list) else [entry])
+        if isinstance(entry, dict):
+            keywords.append(_label(entry))
+        else:
+            keywords.extend(entry if isinstance(entry, list) else [entry])
     return keywords
+
+
+def _label(entry: Any) -> str:
+    """Name an all rule from the file or the fields, as the fields write it."""
+    return all_rule_label(
+        tuple(
+            tuple(str(f) for f in part) if isinstance(part, list) else (str(part),)
+            for part in entry["all"]
+        )
+    )
 
 
 def fingerprint(content: bytes) -> str:
@@ -290,8 +309,8 @@ def parse_keywords(name: str, text: str) -> tuple[list[_Entry], list[str]]:
         text: One entry per line; a blank line is skipped.
 
     Returns:
-        The entries, a single keyword or a group of keywords, and the
-        mistakes, worded as when filtering_rules.yaml holds them.
+        The entries, a single keyword, a group of keywords or an all rule,
+        and the mistakes, worded as when filtering_rules.yaml holds them.
     """
     entries: list[_Entry] = []
     mistakes: list[str] = []
@@ -299,6 +318,12 @@ def parse_keywords(name: str, text: str) -> tuple[list[_Entry], list[str]]:
         if not line.strip():
             continue
         where = f"{name} > keywords > entry {len(entries) + 1}"
+        if line.lstrip().startswith(_ALL):
+            parts, mistake = _split_all(line.lstrip()[len(_ALL) :])
+            if mistake is not None:
+                mistakes.append(f"{where}: {mistake}")
+            entries.append({"all": parts})
+            continue
         keywords, mistake = _split_line(line)
         if mistake is not None:
             mistakes.append(f"{where}: {mistake}")
@@ -397,13 +422,101 @@ def _setting(section: Any, name: str, missing: Any) -> Any:
 
 
 def _entry_line(entry: Any) -> str:
+    if isinstance(entry, dict):
+        return _label(entry)
     group = entry if isinstance(entry, list) else [entry]
     return ", ".join(_keyword_text(str(keyword)) for keyword in group)
 
 
 def _keyword_text(keyword: str) -> str:
-    plain = keyword and keyword == keyword.strip() and not set(keyword) & {",", '"'}
+    plain = (
+        keyword
+        and keyword == keyword.strip()
+        and not set(keyword) & {",", '"'}
+        and not keyword.startswith(_ALL)
+    )
     return keyword if plain else '"' + keyword.replace('"', '""') + '"'
+
+
+def _split_all(text: str) -> tuple[list[_Part], str | None]:
+    """Split the parts of an all rule line, a group in square brackets."""
+    parts: list[_Part] = []
+    rest = text.strip()
+    if not rest:
+        return parts, "an all rule needs at least two parts"
+    while True:
+        rest = rest.lstrip()
+        part: _Part
+        if rest.startswith("["):
+            close = _closing_bracket(rest)
+            if close is None:
+                return parts, "a square bracket is not closed"
+            inner = rest[1:close]
+            if not inner.strip():
+                return parts, "the group in square brackets is empty"
+            forms, mistake = _split_line(inner)
+            if mistake is None and any("[" in f or "]" in f for f in forms):
+                mistake = "a group cannot hold another group"
+            if mistake is not None:
+                return parts, mistake
+            part = forms
+            rest = rest[close + 1 :].lstrip()
+            if rest and not rest.startswith(","):
+                return parts, "a comma must follow the closing square bracket"
+        elif rest.startswith('"'):
+            keyword, rest, closed = _quoted(rest[1:])
+            if not closed:
+                return parts, "a quote is not closed"
+            rest = rest.lstrip()
+            if rest and not rest.startswith(","):
+                return parts, "a comma must follow the closing quote"
+            part = keyword
+        else:
+            keyword, comma, after = rest.partition(",")
+            keyword = keyword.strip()
+            if "[" in keyword or "]" in keyword:
+                return parts, "a square bracket must start the group"
+            if '"' in keyword:
+                return parts, "a quote must start the keyword"
+            part = keyword
+            rest = comma + after
+        parts.append(part)
+        if not rest:
+            break
+        rest = rest[1:]
+    return parts, _all_mistake(parts)
+
+
+def _closing_bracket(text: str) -> int | None:
+    """Find the square bracket that closes the group at the start of text.
+
+    A bracket inside double quotes does not count; a second opening bracket
+    outside quotes is found later as a group inside a group.
+    """
+    quoted = False
+    depth = 0
+    for index, character in enumerate(text):
+        if character == '"':
+            quoted = not quoted
+        elif not quoted and character == "[":
+            depth += 1
+        elif not quoted and character == "]":
+            depth -= 1
+            if depth == 0:
+                return index
+    return None
+
+
+def _all_mistake(parts: list[_Part]) -> str | None:
+    """Check the parts of an all rule as filtering_rules.yaml is checked."""
+    if len(parts) < 2:
+        return "an all rule needs at least two parts"
+    forms = [tuple(p) if isinstance(p, list) else (p,) for p in parts]
+    if any("" in f for f in forms):
+        return "a keyword must not be empty"
+    if len(set(forms)) < len(forms):
+        return "the same part stands twice"
+    return None
 
 
 def _split_line(line: str) -> tuple[list[str], str | None]:
@@ -452,7 +565,7 @@ def _apply_list(section: Any, name: str, wanted: KeywordField) -> list[str]:
     if mistakes:
         return mistakes
     old = section["keywords"]
-    current = [list(e) if isinstance(e, list) else str(e) for e in old]
+    current = [_plain(e) for e in old]
     if current != entries:
         section["keywords"] = _new_keywords(old, current, entries)
     _apply_setting(section, "case_sensitive", wanted.case_sensitive, True)
@@ -465,8 +578,11 @@ def _new_keywords(
 ) -> CommentedSeq:
     """Build the new keywords, keeping the quotes and comments of kept entries."""
     keywords = CommentedSeq()
-    if old.fa.flow_style():
+    # A list with an all rule is written one entry per line, to stay readable.
+    if old.fa.flow_style() and not any(isinstance(e, dict) for e in entries):
         keywords.fa.set_flow_style()
+    else:
+        keywords.fa.set_block_style()
     unused = list(range(len(current)))
     for entry in entries:
         index = next((i for i in unused if current[i] == entry), None)
@@ -480,9 +596,25 @@ def _new_keywords(
     return keywords
 
 
-def _new_entry(entry: _Entry) -> Any:
+def _plain(entry: Any) -> _Entry:
+    """Turn an entry as ruamel.yaml reads it into plain text and lists."""
+    if isinstance(entry, dict):
+        return {
+            "all": [
+                [str(f) for f in part] if isinstance(part, list) else str(part)
+                for part in entry["all"]
+            ]
+        }
+    return [str(e) for e in entry] if isinstance(entry, list) else str(entry)
+
+
+def _new_entry(entry: Any) -> Any:
     if isinstance(entry, str):
         return DoubleQuotedScalarString(entry) if "," in entry else entry
+    if isinstance(entry, dict):
+        parts = CommentedSeq(_new_entry(part) for part in entry["all"])
+        parts.fa.set_flow_style()
+        return CommentedMap(all=parts)
     group = CommentedSeq(_new_entry(keyword) for keyword in entry)
     group.fa.set_flow_style()
     return group

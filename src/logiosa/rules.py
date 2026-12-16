@@ -6,7 +6,10 @@ lists, ``must_show``, ``show`` and ``ignore``, each with its own
 ``accepted_log_levels`` and ``show_log_levels`` lists; and a ``critical``
 flag for each static rule. A keyword list entry is a single keyword or a
 group of keywords in square brackets, such as ``[failed, FAILED, Failed]``;
-every keyword in a group counts on its own.
+every keyword in a group counts on its own. An entry can also be an all
+rule, such as ``all: [[failed, FAILED], "slot 4"]``: it matches a log entry
+only when every part matches somewhere in it, and a part is a keyword or a
+group of forms, any one of which counts for the part.
 
 log_format.yaml, in the same folder, says how the log files are written:
 the ``effective_level`` rule that finds the log line's own log level, the
@@ -79,6 +82,10 @@ class RulesError(Exception):
     """Raised when filtering_rules.yaml or log_format.yaml cannot be used."""
 
 
+AllRule = tuple[tuple[str, ...], ...]
+"""An all rule: its parts, each with its forms; any one form counts."""
+
+
 @dataclass(frozen=True, slots=True)
 class KeywordList:
     """One keyword list, with its groups flattened into single keywords.
@@ -90,12 +97,53 @@ class KeywordList:
             case.
         match_part_of_words: True when a keyword also matches as part of
             another word, such as ``warn`` in ``warning``.
+        all_rules: The all rules of the list, in the order of the file.
+            The list's settings apply to every part.
     """
 
     name: str
     keywords: tuple[str, ...]
     case_sensitive: bool
     match_part_of_words: bool = False
+    all_rules: tuple[AllRule, ...] = ()
+
+
+def keyword_text(keyword: str) -> str:
+    """Write a keyword as it stands in a field of lo ui.
+
+    A keyword with a comma, a double quote, a square bracket, or a space at
+    either end is put in double quotes, with each double quote doubled.
+
+    Args:
+        keyword: The keyword.
+
+    Returns:
+        The keyword, quoted when needed.
+    """
+    plain = (
+        keyword
+        and keyword == keyword.strip()
+        and not set(keyword) & {",", '"', "[", "]"}
+    )
+    return keyword if plain else '"' + keyword.replace('"', '""') + '"'
+
+
+def all_rule_label(rule: AllRule) -> str:
+    """Name an all rule as it stands in a field of lo ui.
+
+    Args:
+        rule: The parts of the all rule.
+
+    Returns:
+        The rule, such as ``all: [failed, FAILED], slot 4``.
+    """
+    parts = (
+        keyword_text(forms[0])
+        if len(forms) == 1
+        else "[" + ", ".join(keyword_text(form) for form in forms) + "]"
+        for forms in rule
+    )
+    return "all: " + ", ".join(parts)
 
 
 @dataclass(frozen=True, slots=True)
@@ -300,7 +348,9 @@ def load_filtering_rules(path: Path) -> LoadedRules:
     problems = [
         problem
         for name in KEYWORD_LISTS
-        for problem in _keyword_problems(name, _raw_keywords(data, name))
+        for problem in _keyword_problems(
+            name, _raw_keywords(data, name), all_rules=True
+        )
     ]
     try:
         parsed = _RulesFile.model_validate(data)
@@ -445,34 +495,73 @@ def _raw_keywords(data: object, name: str) -> list[Any]:
     return keywords if isinstance(keywords, list) else []
 
 
-def _keyword_problems(name: str, entries: list[Any]) -> list[str]:
-    """Check that every entry is a keyword or a group of keywords."""
+def _keyword_problems(
+    name: str, entries: list[Any], *, all_rules: bool = False
+) -> list[str]:
+    """Check that every entry is a keyword, a group of keywords or an all rule."""
     problems: list[str] = []
     for number, entry in enumerate(entries, start=1):
         where = f"{name} > keywords > entry {number}"
-        group = entry if isinstance(entry, list) else [entry]
-        if not group:
-            problems.append(f"{where}: the group in square brackets is empty")
-        for keyword in group:
-            if isinstance(keyword, list):
-                problems.append(f"{where}: a group cannot hold another group")
-            elif not isinstance(keyword, str):
-                problems.append(
-                    f"{where}: {keyword!r} must be text; put it in quotes, "
-                    f"for example '{keyword}'"
-                )
-            elif not keyword:
-                problems.append(f"{where}: a keyword must not be empty")
+        if all_rules and isinstance(entry, dict):
+            problems.extend(f"{where}: {problem}" for problem in _all_problems(entry))
+            continue
+        problems.extend(f"{where}: {problem}" for problem in _group_problems(entry))
     return problems
+
+
+def _group_problems(entry: Any) -> list[str]:
+    """Check one keyword or group of keywords."""
+    group = entry if isinstance(entry, list) else [entry]
+    if not group:
+        return ["the group in square brackets is empty"]
+    problems: list[str] = []
+    for keyword in group:
+        if isinstance(keyword, list):
+            problems.append("a group cannot hold another group")
+        elif not isinstance(keyword, str):
+            problems.append(
+                f"{keyword!r} must be text; put it in quotes, for example '{keyword}'"
+            )
+        elif not keyword:
+            problems.append("a keyword must not be empty")
+    return problems
+
+
+def _all_problems(entry: dict[Any, Any]) -> list[str]:
+    """Check one all rule, written as ``all: [part, part, ...]``."""
+    if list(entry) != ["all"]:
+        return ["an entry with a name must be all: [part, part]"]
+    parts = entry["all"]
+    if not isinstance(parts, list) or len(parts) < 2:
+        return ["an all rule needs at least two parts"]
+    problems = [problem for part in parts for problem in _group_problems(part)]
+    if not problems and len({_forms(part) for part in parts}) < len(parts):
+        problems.append("the same part stands twice")
+    return problems
+
+
+def _forms(part: str | list[str]) -> tuple[str, ...]:
+    """Return the forms of a part of an all rule: one keyword, or a group."""
+    return tuple(part) if isinstance(part, list) else (part,)
 
 
 def _keyword_list(name: str, parsed: _KeywordListFile) -> KeywordList:
     keywords: list[str] = []
+    all_rules: list[AllRule] = []
     for entry in parsed.keywords:
-        keywords.extend(entry if isinstance(entry, list) else [entry])
+        if isinstance(entry, dict):
+            rule = tuple(_forms(part) for part in entry["all"])
+            if rule not in all_rules:
+                all_rules.append(rule)
+        else:
+            keywords.extend(entry if isinstance(entry, list) else [entry])
     case_sensitive = True if parsed.case_sensitive is None else parsed.case_sensitive
     return KeywordList(
-        name, tuple(keywords), case_sensitive, parsed.match_part_of_words
+        name,
+        tuple(keywords),
+        case_sensitive,
+        parsed.match_part_of_words,
+        tuple(all_rules),
     )
 
 

@@ -25,6 +25,11 @@ colours of the matches](images/lo-ui-report.jpg)
     them;
   - `ignore`: matching log lines are hidden, but never a critical finding
     or a static finding.
+
+  An entry `all: [timeout, "slot 4"]` in any of them matches a log entry
+  only when every part stands somewhere in it, on any of its log lines and
+  in any order. A part in square brackets, such as `[failed, FAILED]`,
+  lists forms of which any one counts.
 - **Nothing important is hidden.** Static rules built into the tool are
   always applied, and every run writes a summary of them to
   `static_rules.yaml`. They find log lines with a missing or an invalid log

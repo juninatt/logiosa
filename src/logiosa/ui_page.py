@@ -204,7 +204,9 @@ def _rule_fields(rules: FilteringRules) -> Iterator[str]:
     yield (
         '<p class="hint">One entry per line. The keywords of a group are '
         "separated by commas; a keyword with a comma is written in double "
-        'quotes, such as <code>"retry, giving up"</code>.</p>'
+        'quotes, such as <code>"retry, giving up"</code>. A line '
+        "<code>all: [failed, FAILED], slot 4</code> matches a log entry only "
+        "when every part stands in it; any form in square brackets counts.</p>"
     )
     yield '<table class="rule-fields">'
     yield (
