@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -235,13 +236,39 @@ def test_header_names_the_run_the_log_files_and_the_rule_files(folder: Path) -> 
     assert "<dt>Log files</dt><dd>a.log</dd>" in page
     assert str(folder / "filtering_rules.yaml") in page
     assert str(folder / "log_format.yaml") in page
-    assert "Time period" not in page
+    assert "<dt>Time period</dt>" not in page
 
 
 def test_header_names_the_time_period_only_when_given(folder: Path) -> None:
     page = _report(folder, "--from", "08:00")
 
     assert "<dt>Time period</dt><dd>--from 08:00</dd>" in page
+
+
+def _run_line(page: str) -> str:
+    header = page[page.index('<details id="run">') :]
+    return header[: header.index("</summary>")]
+
+
+def test_header_shows_one_line_and_folds_the_details(folder: Path) -> None:
+    page = _report(folder)
+    line = _run_line(page)
+
+    assert '<details id="run"><summary>' in page
+    assert re.search(r"\d{4}-\d\d-\d\d \d\d:\d\d UTC · a\.log · whole day", line)
+    assert "<dt>" not in line
+    assert "filtering_rules.yaml" not in line
+    details = page[page.index("</summary>", page.index('<details id="run">')) :]
+    details = details[: details.index("</details>")]
+    assert "UTC, logiosa " in details
+    assert str(folder / "filtering_rules.yaml") in details
+    assert '<p class="legend">Colours:' in details
+
+
+def test_header_line_names_the_time_period(folder: Path) -> None:
+    page = _report(folder, "--from", "08:00", "--to", "09:30")
+
+    assert " · a.log · --from 08:00 --to 09:30<" in _run_line(page)
 
 
 # The terminal

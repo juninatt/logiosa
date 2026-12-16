@@ -107,7 +107,9 @@ connection and can be passed on as it is. Within each group the log lines
 stand under a heading for each list or rule that matched them, and what
 matched is coloured. Each log line shows its line number in the log file,
 and under each heading the name of the log file stands where it changes.
-Each group can be folded away with a click on its heading, which keeps
+The run stands on one line at the top, with when the report was made, the
+log files and the time period; a click shows the rule files and the
+colours. Each group can be folded away with a click on its heading, which keeps
 its counts and lists each of its headings with its counts. Every group is
 folded when the report opens, as an overview; in `lo ui` a group you
 expanded stays expanded at the next analysis. The search expands a folded

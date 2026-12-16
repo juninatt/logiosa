@@ -29,6 +29,10 @@ with a note of how many log lines are hidden. Every log entry is expanded
 when the report opens, and the search expands a log entry to show a hit.
 A log entry whose continuation lines all hold a match gets no button.
 
+The run stands on one line at the top: when the report was made, the log
+files and the time period; a click shows the version, the rule files and
+the colours.
+
 Each group can be folded away with a click on its heading, which keeps
 its counts and lists each of its headings with its counts. Every group is
 folded when the report opens, so the report starts as an overview; the
@@ -344,8 +348,16 @@ def _header(result: ScanResult, header: ReportHeader) -> Iterator[str]:
     made = f"{header.made:%Y-%m-%d %H:%M:%S} UTC, logiosa {__version__}"
     files = ", ".join(path.name for path in result.files) or "none"
     rules = "<br>".join(html.escape(str(path)) for path in header.rule_files)
+    period = "whole day" if result.outside is None else result.outside.period.text
+    line = f"{header.made:%Y-%m-%d %H:%M} UTC · {files} · {period}"
     yield '<div class="bar"><h1>Logiosa report</h1></div>'
+    # One line for the run; its details are folded until the user's click.
     yield "<header>"
+    yield (
+        f'<details id="run"><summary><span class="run-line" '
+        f'title="{html.escape(line)}">{html.escape(line)}</span>'
+        '<span class="run-more">Details</span></summary>'
+    )
     yield "<dl>"
     yield f"<dt>Run</dt><dd>{html.escape(made)}</dd>"
     yield f"<dt>Log files</dt><dd>{html.escape(files)}</dd>"
@@ -360,6 +372,7 @@ def _header(result: ScanResult, header: ReportHeader) -> Iterator[str]:
         '<mark class="show-log-levels">show_log_levels</mark> '
         '<mark class="ignore">ignore</mark></p>'
     )
+    yield "</details>"
     yield "</header>"
     yield (
         '<div id="search"><input type="search" placeholder="Search log lines" '
@@ -437,6 +450,14 @@ _STYLE = (
     + """
 h2 { display: inline-block; }
 .legend mark { padding: 1px 6px; }
+header { padding: 0.5rem 1rem; }
+#run > summary { display: flex; align-items: baseline; gap: 0.75rem; }
+.run-line {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-more { font-size: 0.9rem; color: var(--accent); }
+#run[open] > summary { margin-bottom: 0.5rem; }
 #search {
   position: sticky; top: 0; z-index: 1; margin-top: 1rem; padding: 0.6rem 1rem;
   background: var(--card); border: 1px solid var(--line); border-radius: 10px;

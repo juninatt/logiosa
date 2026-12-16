@@ -41,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   too, can be folded away with a click on its heading; every group is
   folded when the report opens, and in `lo ui` a group the user expanded
   stays expanded at the next analysis.
+- The run details at the top of the HTML report stand on one line: when
+  it was made, the log files and the time period; the rule files and the
+  colours show after a click.
 - A folded group in the HTML report lists each of its headings with its
   log entries and matches.
 - Each log line in the HTML report shows its line number in the log file,
