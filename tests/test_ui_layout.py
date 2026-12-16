@@ -257,3 +257,16 @@ def test_rules_in_a_side_column_are_never_folded(ui: UiServer) -> None:
     # The fold is kept for when the rules move back, but only hides at the
     # top or the bottom.
     assert "body.rules-folded #rules" not in page
+
+
+# Groups the user expanded stay expanded at a new analysis
+
+
+def test_page_keeps_the_open_groups_of_the_report_across_analyses(
+    ui: UiServer,
+) -> None:
+    page = _page(ui)
+
+    assert "event.source !== frame.contentWindow" in page
+    assert "openGroups = event.data.logiosaOpenGroups" in page
+    assert "frame.contentWindow.postMessage({ logiosaOpenGroups: openGroups }" in page

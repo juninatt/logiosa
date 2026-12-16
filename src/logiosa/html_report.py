@@ -30,10 +30,11 @@ when the report opens, and the search expands a log entry to show a hit.
 A log entry whose continuation lines all hold a match gets no button.
 
 Each group can be folded away with a click on its heading, which keeps
-its counts and lists each of its headings with its counts; every group is
-expanded when the report opens, so a folded group never hides a critical
-finding or a static finding in a report that is opened again or passed
-on, and the search expands a folded group to show a hit. Warnings and
+its counts and lists each of its headings with its counts. Every group is
+folded when the report opens, so the report starts as an overview; the
+headings of a folded group show every critical finding and static finding
+it holds, and the search expands a folded group to show a hit. In lo ui
+the page keeps the groups the user expanded across analyses. Warnings and
 incomplete input cannot be folded away. The search only marks log
 entries; it hides nothing.
 """
@@ -226,8 +227,9 @@ def _group(
     ordered = sorted(headings.items(), key=lambda entry: _rank(entry[0][0]))
     labels = [_heading(source, value, items) for (source, value), items in ordered]
     folded = "".join(f"<li>{label}</li>" for label in labels)
-    # Every group is open when the report opens; only the user's click folds it.
-    yield f'<details class="group {_GROUP_CLASS[group]}" open>'
+    # Every group is folded when the report opens (user, 2026-12-16); its
+    # summary lists its headings with their counts, so nothing is unseen.
+    yield f'<details class="group {_GROUP_CLASS[group]}">'
     yield (
         f"<summary><h2>{title}"
         '<span class="folded"> — hidden, click to show</span></h2>'
@@ -521,6 +523,25 @@ _SCRIPT = """
     button.textContent = collapsed ? "+" : "\u2212";
     button.title = collapsed
       ? "Expand to every log line" : "Collapse to the log lines with a match";
+  }
+  // In lo ui the page keeps the groups the user expanded across analyses.
+  const groups = Array.from(document.querySelectorAll("details.group"));
+  const openGroups = () =>
+    groups.filter((group) => group.open).map((group) => group.classList[1]);
+  if (window.parent !== window) {
+    for (const group of groups) {
+      group.addEventListener("toggle", () => {
+        window.parent.postMessage({ logiosaOpenGroups: openGroups() }, "*");
+      });
+    }
+    window.addEventListener("message", (event) => {
+      if (event.source !== window.parent) return;
+      const names = event.data && event.data.logiosaOpenGroups;
+      if (!Array.isArray(names)) return;
+      for (const group of groups) {
+        if (names.includes(group.classList[1])) group.open = true;
+      }
+    });
   }
   for (const button of document.querySelectorAll("button.fold")) {
     const entry = button.closest(".entry");

@@ -327,18 +327,25 @@ _HIDDEN_BY_IGNORE = [
 ]
 
 
-def _opens_unfolded(page: str) -> str:
-    """Check that nothing of the report is folded away when it opens.
+def _opens_folded_with_headings(page: str) -> str:
+    """Check that every group opens folded and shows what it holds.
 
-    Every group can be folded by the user's own click, but each one is
-    expanded when the report opens, and incomplete input and warnings stand
-    before the groups, where nothing can fold them.
+    Every group is folded when the report opens (user, 2026-12-16), and a
+    folded group lists each of its headings with its counts, so a critical
+    finding or a static finding is always seen as a heading. Incomplete
+    input and warnings stand before the groups, where nothing can fold them.
 
     Returns:
         The page, to search for the log entries in it.
     """
     folds = re.findall(r"<details\b[^>]*>", page)
-    assert all(re.search(r"\sopen[\s>]", tag) for tag in folds), folds
+    assert folds
+    assert not any(re.search(r"\sopen[\s>]", tag) for tag in folds), folds
+    for group in page.split('<details class="group ')[1:]:
+        group = group[: group.index("</details>")]
+        summary = group[: group.index("</summary>")]
+        for heading in re.findall(r"<h3>(.*?)</h3>", group):
+            assert f"<li>{heading}</li>" in summary, heading
     first_group = page.index('class="group ')
     for heading in ("<h2>Incomplete input", "<h2>Warnings"):
         if heading in page:
@@ -400,7 +407,7 @@ def test_html_report_holds_every_critical_and_static_finding_unfolded(
     assert result.exit_code == 0, result.output
     assert result.output.startswith("Incomplete input (1)")
     page = (tmp_path / "report.html").read_text(encoding="utf-8")
-    unfolded = _opens_unfolded(page)
+    unfolded = _opens_folded_with_headings(page)
     assert "<h2>Incomplete input (1)</h2>" in unfolded
     for number in range(1, 7):
         assert f'a.log:{number}"' in unfolded
@@ -410,7 +417,7 @@ def test_html_report_holds_every_critical_and_static_finding_unfolded(
     assert 'a.log:8"' not in page
 
 
-def test_lo_ui_report_holds_every_critical_and_static_finding_unfolded(
+def test_lo_ui_report_holds_every_critical_and_static_finding(
     tmp_path: Path,
 ) -> None:
     _write_input_that_ignore_hides(tmp_path)
@@ -428,7 +435,7 @@ def test_lo_ui_report_holds_every_critical_and_static_finding_unfolded(
 
     assert page is not None
     assert len(state["incomplete"]) == 1  # type: ignore[arg-type]
-    unfolded = _opens_unfolded(page)
+    unfolded = _opens_folded_with_headings(page)
     assert "<h2>Incomplete input (1)</h2>" in unfolded
     for number in range(1, 7):
         assert f'a.log:{number}"' in unfolded
@@ -453,7 +460,7 @@ def test_lo_ui_time_period_never_hides_a_log_line_without_a_readable_timestamp(
         ui.close()
 
     assert page is not None
-    unfolded = _opens_unfolded(page)
+    unfolded = _opens_folded_with_headings(page)
     assert 'a.log:5"' in unfolded
     assert 'a.log:6"' in unfolded
     assert summary == [

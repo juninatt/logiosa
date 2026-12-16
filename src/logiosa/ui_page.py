@@ -573,6 +573,18 @@ _SCRIPT = """
     await poll();
   }
 
+  // The groups of the report the user expanded, kept across analyses until
+  // the page is reloaded; the report frame tells them and gets them back.
+  let openGroups = [];
+  window.addEventListener("message", (event) => {
+    if (event.source !== frame.contentWindow) return;
+    if (!Array.isArray(event.data && event.data.logiosaOpenGroups)) return;
+    openGroups = event.data.logiosaOpenGroups;
+  });
+  frame.addEventListener("load", () => {
+    frame.contentWindow.postMessage({ logiosaOpenGroups: openGroups }, "*");
+  });
+
   async function showReport(number) {
     if (number === 0) {
       frame.hidden = true;

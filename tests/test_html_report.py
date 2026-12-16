@@ -292,11 +292,12 @@ def _flags() -> CriticalFlags:
     )
 
 
-def test_every_group_can_be_folded_and_opens_expanded(folder: Path) -> None:
+def test_every_group_can_be_folded_and_opens_folded(folder: Path) -> None:
     page = _report(folder)
 
     for css in ("critical", "static", "findings", "show-log-levels"):
-        assert f'<details class="group {css}" open>' in page
+        assert f'<details class="group {css}">' in page
+    assert '<details class="group critical" open' not in page
     assert '<section class="group' not in page
     assert page.count("— hidden, click to show") == 4
 
@@ -304,10 +305,10 @@ def test_every_group_can_be_folded_and_opens_expanded(folder: Path) -> None:
 def test_each_group_has_the_colour_of_its_matches(folder: Path) -> None:
     page = _report(folder)
 
-    assert '<details class="group critical" open>' in page
-    assert '<details class="group static" open>' in page
-    assert '<details class="group findings" open>' in page
-    assert '<details class="group show-log-levels" open>' in page
+    assert '<details class="group critical">' in page
+    assert '<details class="group static">' in page
+    assert '<details class="group findings">' in page
+    assert '<details class="group show-log-levels">' in page
     assert '<div class="bar"><h1>Logiosa report</h1></div>' in page
 
 
@@ -408,3 +409,12 @@ def test_line_number_stands_left_in_its_column_with_a_gap(folder: Path) -> None:
 
     assert "text-align: left;" in rule
     assert "margin-right: 2ch;" in rule
+
+
+def test_report_tells_lo_ui_which_groups_are_open(folder: Path) -> None:
+    page = _report(folder)
+    script = page[page.rindex("<script>") :]
+
+    assert 'addEventListener("toggle"' in script
+    assert "window.parent.postMessage({ logiosaOpenGroups:" in script
+    assert "event.source !== window.parent" in script

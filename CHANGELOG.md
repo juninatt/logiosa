@@ -39,7 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Every group of the HTML report, critical findings and static findings
   too, can be folded away with a click on its heading; every group is
-  expanded when the report opens.
+  folded when the report opens, and in `lo ui` a group the user expanded
+  stays expanded at the next analysis.
 - A folded group in the HTML report lists each of its headings with its
   log entries and matches.
 - Each log line in the HTML report shows its line number in the log file,

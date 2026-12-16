@@ -274,6 +274,16 @@ and static findings could not be folded away. The user decided it: a long
 group can be put away to reach the next one, and a group is folded only by
 the user's own click in an open report, never in the file.
 
+**Changed (2026-12-16):** Every group is folded when the report opens, in
+`lo ui` and in the HTML file, so the report starts as an overview. A folded
+group lists each of its headings with its log entries and matches, so every
+critical finding and static finding is still seen as a count and a heading,
+and one click shows its log lines. In `lo ui` the report frame tells the
+page which groups are expanded, and the page gives them back at the next
+analysis, until the page is reloaded. The user decided it ("B: All
+folded"), knowing that no log line of a critical finding is seen before a
+click.
+
 
 ## D-022 lo ui is a local web server behind a random key (2026-12-09)
 

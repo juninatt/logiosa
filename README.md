@@ -108,9 +108,10 @@ stand under a heading for each list or rule that matched them, and what
 matched is coloured. Each log line shows its line number in the log file,
 and under each heading the name of the log file stands where it changes.
 Each group can be folded away with a click on its heading, which keeps
-its counts and lists each of its headings with its counts; every group is
-expanded when the report opens, and the search expands a folded group to
-show a hit. The search marks the log lines it matches and hides nothing.
+its counts and lists each of its headings with its counts. Every group is
+folded when the report opens, as an overview; in `lo ui` a group you
+expanded stays expanded at the next analysis. The search expands a folded
+group to show a hit. The search marks the log lines it matches and hides nothing.
 With `--html` the terminal shows only incomplete input, the warnings, the
 summary and where the report was written.
 
