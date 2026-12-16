@@ -5,6 +5,7 @@ Every mechanism that selects or hides log lines gets a case here.
 
 import gzip
 import io
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -326,6 +327,32 @@ _HIDDEN_BY_IGNORE = [
 ]
 
 
+def _opens_folded_with_headings(page: str) -> str:
+    """Check that every group opens folded and shows what it holds.
+
+    Every group is folded when the report opens (user, 2026-12-16), and a
+    folded group lists each of its headings with its counts, so a critical
+    finding or a static finding is always seen as a heading. Incomplete
+    input and warnings stand before the groups, where nothing can fold them.
+
+    Returns:
+        The page, to search for the log entries in it.
+    """
+    folds = re.findall(r"<details\b[^>]*>", page)
+    assert folds
+    assert not any(re.search(r"\sopen[\s>]", tag) for tag in folds), folds
+    for group in page.split('<details class="group ')[1:]:
+        group = group[: group.index("</details>")]
+        summary = group[: group.index("</summary>")]
+        for heading in re.findall(r"<h3>(.*?)</h3>", group):
+            assert f"<li>{heading}</li>" in summary, heading
+    first_group = page.index('class="group ')
+    for heading in ("<h2>Incomplete input", "<h2>Warnings"):
+        if heading in page:
+            assert page.index(heading) < first_group
+    return page
+
+
 def _write_input_that_ignore_hides(folder: Path) -> None:
     """Write rules that hide all they can, and log files a.log, b.log.gz, c.log."""
     hide_everything = RULES.replace(
@@ -380,7 +407,7 @@ def test_html_report_holds_every_critical_and_static_finding_unfolded(
     assert result.exit_code == 0, result.output
     assert result.output.startswith("Incomplete input (1)")
     page = (tmp_path / "report.html").read_text(encoding="utf-8")
-    unfolded = page[: page.index("<details")]
+    unfolded = _opens_folded_with_headings(page)
     assert "<h2>Incomplete input (1)</h2>" in unfolded
     for number in range(1, 7):
         assert f'a.log:{number}"' in unfolded
@@ -390,7 +417,7 @@ def test_html_report_holds_every_critical_and_static_finding_unfolded(
     assert 'a.log:8"' not in page
 
 
-def test_lo_ui_report_holds_every_critical_and_static_finding_unfolded(
+def test_lo_ui_report_holds_every_critical_and_static_finding(
     tmp_path: Path,
 ) -> None:
     _write_input_that_ignore_hides(tmp_path)
@@ -408,7 +435,7 @@ def test_lo_ui_report_holds_every_critical_and_static_finding_unfolded(
 
     assert page is not None
     assert len(state["incomplete"]) == 1  # type: ignore[arg-type]
-    unfolded = page[: page.index("<details")]
+    unfolded = _opens_folded_with_headings(page)
     assert "<h2>Incomplete input (1)</h2>" in unfolded
     for number in range(1, 7):
         assert f'a.log:{number}"' in unfolded
@@ -433,7 +460,7 @@ def test_lo_ui_time_period_never_hides_a_log_line_without_a_readable_timestamp(
         ui.close()
 
     assert page is not None
-    unfolded = page[: page.index("<details")]
+    unfolded = _opens_folded_with_headings(page)
     assert 'a.log:5"' in unfolded
     assert 'a.log:6"' in unfolded
     assert summary == [
@@ -455,10 +482,12 @@ def test_html_report_style_never_hides_a_log_line() -> None:
     assert hiding == [
         ".folded { display: none; font-weight: normal; font-size: 0.95rem; "
         "color: var(--muted); }",
+        # The list of headings in a folded group's heading, never a log line.
+        ".folded-headings { display: none; margin: 0.4rem 0 0 1.4rem; padding: 0;",
         "  display: none; padding: 0 8px; font-size: 0.8rem; font-style: italic;",
         ".entry.collapsed .line.plain { display: none; }",
     ]
-    assert style[style.index(hiding[1]) - len(".hidden-note {\n") :].startswith(
+    assert style[style.index(hiding[2]) - len(".hidden-note {\n") :].startswith(
         ".hidden-note {"
     )
     assert "visibility" not in style
@@ -661,7 +690,7 @@ def test_collapsing_a_log_entry_never_hides_a_log_line_with_a_match(
     body = page[page.index("<body>") :]
 
     plain = [
-        line.split("</div>")[0] for line in body.split('<div class="line plain">')[1:]
+        line.split("</div>")[0] for line in body.split('<div class="line plain" ')[1:]
     ]
     assert all("<mark" not in line for line in plain)
     assert "collapsed" not in body[: body.index("<script>")]
@@ -676,9 +705,9 @@ def test_damaged_continuation_line_stays_shown_when_collapsed(tmp_path: Path) ->
     _scan_entries(tmp_path, "damaged.txt", "--html", str(report))
     page = report.read_text(encoding="utf-8")
 
-    assert '<div class="line plain">    frame 1</div>' in page
-    assert '<div class="line">    frame \ufffd2</div>' in page
-    assert '<div class="line">    frame 3</div>' in page
+    assert '<div class="line plain" data-line="2">    frame 1</div>' in page
+    assert '<div class="line" data-line="3">    frame \ufffd2</div>' in page
+    assert '<div class="line" data-line="4">    frame 3</div>' in page
 
 
 # Dynamic mode: nothing stops being a critical finding or a static finding

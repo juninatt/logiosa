@@ -245,8 +245,8 @@ or static rule: `must_show` in critical findings, a static rule by its
 `critical` flag, `show` in findings and `show_log_levels` in its own group.
 A log line therefore stands in every group and under every heading it
 matches. What matched is coloured; an `ignore` keyword is struck through.
-Critical findings, static findings, warnings and incomplete input cannot
-be folded away, and the search only marks log lines. With `--html` the
+Warnings and incomplete input cannot be folded away, and the search only
+marks log lines. With `--html` the
 terminal shows incomplete input, warnings, the summary and the full path of
 the report.
 
@@ -265,6 +265,25 @@ heading. A search or a folded group must never hide a critical finding.
   in the terminal, and says so.
 - The report holds every shown log line of the run in memory while it is
   written.
+
+**Changed (2026-12-15):** Each of the four groups, critical findings and
+static findings too, can be folded away with a click on its heading. Every
+group is expanded when the report opens, its heading keeps its counts, and
+the search expands a folded group to show a hit. Before, critical findings
+and static findings could not be folded away. The user decided it: a long
+group can be put away to reach the next one, and a group is folded only by
+the user's own click in an open report, never in the file.
+
+**Changed (2026-12-16):** Every group is folded when the report opens, in
+`lo ui` and in the HTML file, so the report starts as an overview. A folded
+group lists each of its headings with its log entries and matches, so every
+critical finding and static finding is still seen as a count and a heading,
+and one click shows its log lines. In `lo ui` the report frame tells the
+page which groups are expanded, and the page gives them back at the next
+analysis, until the page is reloaded. The user decided it ("B: All
+folded"), knowing that no log line of a critical finding is seen before a
+click.
+
 
 ## D-022 lo ui is a local web server behind a random key (2026-12-09)
 
@@ -358,6 +377,12 @@ like the other static rules.
 - A continuation line that holds a timestamp of the same form, such as a
   message quoting a time, is found as an interrupted log line.
 - A whole stack trace is held in memory while it is decided.
+
+**Changed (2026-12-15):** In the HTML report the number of matches beside
+each log entry is replaced by the line number of each log line in the log
+file, with the name of the log file where it changes under a heading, so a
+log line can be found in the original file. The terminal still writes
+`matches: N` per log entry.
 
 ## D-024 The list of the log request is named end_of_file_keywords (2026-12-15)
 

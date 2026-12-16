@@ -41,6 +41,11 @@ from logiosa.scan import scan_files
 from logiosa.static_rules import write_static_rules_or_warn
 
 _CHUNK = 1 << 20
+# Where the Rules section can stand on the page; the first is where it starts.
+RULES_POSITIONS = ("top", "left", "right", "bottom")
+# The width of the Rules column along a side, in per cent of the page.
+RULES_WIDTH = 40
+RULES_WIDTH_LIMITS = (20, 70)
 _SEPARATORS = re.compile(r"[\\/]+")
 _UNSAFE = re.compile(r'[\x00-\x1f:*?"<>|]')
 _CHANGED = (
@@ -118,6 +123,9 @@ class Workspace:
         self._period: TimePeriod | None = None
         self._period_fields: tuple[str, str] = ("", "")
         self._period_error: str | None = None
+        self._rules_position = RULES_POSITIONS[0]
+        self._rules_width = RULES_WIDTH
+        self._rules_folded = False
 
     def check_rules(self) -> tuple[LoadedRules | None, list[str], str | None]:
         """Read the rule files again, and keep their warnings for the page.
@@ -265,6 +273,54 @@ class Workspace:
         self.analyse()
         return {"saved": True, "copy": copy.name}
 
+    @property
+    def rules_layout(self) -> tuple[str, int, bool]:
+        """Where the Rules section stands, the width of a side column, and the fold.
+
+        Returns:
+            ``top``, ``left``, ``right`` or ``bottom``; the width of the
+            column along a side in per cent of the page; and True when the
+            section is folded, which only takes effect at the top or the
+            bottom.
+        """
+        with self._lock:
+            return self._rules_position, self._rules_width, self._rules_folded
+
+    def set_layout(
+        self,
+        position: str | None,
+        width: int | None,
+        folded: bool | None = None,
+    ) -> bool:
+        """Move or fold the Rules section, or the border of its column.
+
+        The choice holds until the server stops.
+
+        Args:
+            position: ``top``, ``left``, ``right`` or ``bottom``, or None to
+                keep it.
+            width: The width of the column along a side, in per cent of the
+                page, from 20 to 70; or None to keep it.
+            folded: True to fold the section at the top or the bottom, False
+                to expand it, or None to keep it.
+
+        Returns:
+            False, and nothing changed, when a value is not allowed.
+        """
+        low, high = RULES_WIDTH_LIMITS
+        if position is not None and position not in RULES_POSITIONS:
+            return False
+        if width is not None and not low <= width <= high:
+            return False
+        with self._lock:
+            if position is not None:
+                self._rules_position = position
+            if width is not None:
+                self._rules_width = width
+            if folded is not None:
+                self._rules_folded = folded
+        return True
+
     def analyse(self) -> None:
         """Analyse every dropped file, now or as soon as a running analysis ends."""
         with self._lock:
@@ -300,6 +356,9 @@ class Workspace:
                     "to": self._period_fields[1],
                     "error": self._period_error,
                 },
+                "rules_position": self._rules_position,
+                "rules_width": self._rules_width,
+                "rules_folded": self._rules_folded,
             }
 
     def report(self) -> str | None:

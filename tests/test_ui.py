@@ -195,7 +195,7 @@ def test_page_shows_the_rule_files_and_their_lists(
 def test_page_shows_the_warnings_at_the_top(server: UiServer) -> None:
     _, _, body = _get(server, f"/{server.key}/")
 
-    assert body.index("<h2>Warnings (1)</h2>") < body.index("<h2>Rules</h2>")
+    assert body.index("<h2>Warnings (1)</h2>") < body.index('<section id="rules">')
     assert "show_log_levels: WARNING is not in accepted_log_levels" in body
 
 

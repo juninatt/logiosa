@@ -22,7 +22,11 @@ Every address starts with ``/<key>/``:
 - ``GET  /<key>/rules`` the rules of filtering_rules.yaml as the fields on
   the page show them, as JSON;
 - ``POST /<key>/rules`` saves the fields, sent as JSON, to
-  filtering_rules.yaml and analyses again.
+  filtering_rules.yaml and analyses again;
+- ``POST /<key>/layout?rules=<position>&width=<per cent>&folded=<true|false>``
+  moves the Rules section to the top, left, right or bottom of the page,
+  the border of its column along a side, or folds it at the top or the
+  bottom, until the server stops.
 """
 
 import json
@@ -120,7 +124,9 @@ class UiServer:
         """
         loaded, warnings, error = self.workspace.check_rules()
         rules = None if loaded is None else loaded.rules
-        return render_page(self.rules_path, rules, warnings, error)
+        return render_page(
+            self.rules_path, rules, warnings, error, *self.workspace.rules_layout
+        )
 
 
 class _Server(ThreadingHTTPServer):
@@ -176,6 +182,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._take_file(workspace)
         elif route == "rules":
             self._save_rules(workspace)
+        elif route == "layout":
+            self._layout(workspace)
         else:
             self._not_found()
 
@@ -203,6 +211,33 @@ class _Handler(BaseHTTPRequestHandler):
             _REPORT_POLICY,
             {"Content-Disposition": f'attachment; filename="{name}"'},
         )
+
+    def _layout(self, workspace: Workspace) -> None:
+        """Move or fold the Rules section, or the border of its column."""
+        query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+        positions = query.get("rules", [])
+        widths = query.get("width", [])
+        folds = query.get("folded", [])
+        width = widths[0] if len(widths) == 1 else None
+        fold = folds[0] if len(folds) == 1 else None
+        if (
+            max(len(positions), len(widths), len(folds)) == 1
+            and all(len(values) <= 1 for values in (positions, widths, folds))
+            and (width is None or width.isdigit())
+            and fold in (None, "true", "false")
+            and workspace.set_layout(
+                positions[0] if positions else None,
+                None if width is None else int(width),
+                None if fold is None else fold == "true",
+            )
+        ):
+            self._json(HTTPStatus.OK, workspace.state())
+        else:
+            message = (
+                "the position must be top, left, right or bottom, the width "
+                "a whole number from 20 to 70, and folded true or false"
+            )
+            self._json(HTTPStatus.BAD_REQUEST, {"message": message})
 
     def _save_rules(self, workspace: Workspace) -> None:
         length = self.headers.get("Content-Length", "")

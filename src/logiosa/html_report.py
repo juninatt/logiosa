@@ -18,8 +18,10 @@ the pointer rests on it. What matched is coloured within the log entry; an
 
 Each group shows its log entries in a coloured badge and their matches
 beside it; each heading counts its log entries and the matches of its list
-or static rule and value; each log entry shows its own number of matches
-next to its button.
+or static rule and value. Each log line shows its line number in the log
+file at its left edge, outside its text, so the search and copying skip
+it; under each heading the name of the log file stands where the log
+entries change from one log file to the next.
 
 A log entry over several log lines can be collapsed with its button, so
 that only its first log line and the log lines with a match stay shown,
@@ -27,8 +29,18 @@ with a note of how many log lines are hidden. Every log entry is expanded
 when the report opens, and the search expands a log entry to show a hit.
 A log entry whose continuation lines all hold a match gets no button.
 
-Critical findings, static findings, warnings and incomplete input cannot be
-folded away. The search only marks log entries; it hides nothing.
+The run stands on one line at the top: when the report was made, the log
+files and the time period; a click shows the version, the rule files and
+the colours.
+
+Each group can be folded away with a click on its heading, which keeps
+its counts and lists each of its headings with its counts. Every group is
+folded when the report opens, so the report starts as an overview; the
+headings of a folded group show every critical finding and static finding
+it holds, and the search expands a folded group to show a hit. In lo ui
+the page keeps the groups the user expanded across analyses. Warnings and
+incomplete input cannot be folded away. The search only marks log
+entries; it hides nothing.
 """
 
 import html
@@ -59,8 +71,6 @@ _SOURCE_ORDER = (
     "missing_end_of_file",
     "long_log_entry",
 )
-
-_FOLDABLE = frozenset({Group.FINDINGS, Group.SHOW_LOG_LEVELS})
 
 # The class that gives each group the colour of its matches.
 _GROUP_CLASS = {
@@ -195,6 +205,19 @@ def _groups(result: ScanResult, critical: CriticalFlags) -> Iterator[str]:
         )
 
 
+def _heading(source: str, value: str | None, items: list[ShownLogEntry]) -> str:
+    """Return a heading: the list or static rule, its value and its counts."""
+    found = sum(
+        match.count
+        for item in items
+        for match in item.decision.matches
+        if (match.source, match.value) == (source, value)
+    )
+    entries = _plural(len(items), "log entry")
+    label = html.escape(_label(source, value))
+    return f"{label} ({entries}, {_plural(found, 'match')})"
+
+
 def _group(
     group: Group,
     count: int,
@@ -205,34 +228,31 @@ def _group(
         f'{html.escape(group.value)} <span class="count">{count}</span>'
         f'<span class="matches">{_plural(matches, "match")}</span>'
     )
-    css_class = f"group {_GROUP_CLASS[group]}"
-    if group in _FOLDABLE:
-        yield f'<details class="{css_class}" open>'
-        yield (
-            f"<summary><h2>{title}"
-            '<span class="folded"> — hidden, click to show</span></h2></summary>'
-        )
-    else:
-        yield f'<section class="{css_class}">'
-        yield f"<h2>{title}</h2>"
+    ordered = sorted(headings.items(), key=lambda entry: _rank(entry[0][0]))
+    labels = [_heading(source, value, items) for (source, value), items in ordered]
+    folded = "".join(f"<li>{label}</li>" for label in labels)
+    # Every group is folded when the report opens (user, 2026-12-16); its
+    # summary lists its headings with their counts, so nothing is unseen.
+    yield f'<details class="group {_GROUP_CLASS[group]}">'
+    yield (
+        f"<summary><h2>{title}"
+        '<span class="folded"> — hidden, click to show</span></h2>'
+        + (f'<ul class="folded-headings">{folded}</ul>' if folded else "")
+        + "</summary>"
+    )
     if not headings:
         yield '<p class="none">none</p>'
-    ordered = sorted(headings.items(), key=lambda entry: _rank(entry[0][0]))
-    for (source, value), items in ordered:
-        label = html.escape(_label(source, value))
-        entries = _plural(len(items), "log entry")
-        found = sum(
-            match.count
-            for item in items
-            for match in item.decision.matches
-            if (match.source, match.value) == (source, value)
-        )
-        yield f"<h3>{label} ({entries}, {_plural(found, 'match')})</h3>"
+    for ((_, _), items), label in zip(ordered, labels, strict=True):
+        yield f"<h3>{label}</h3>"
         yield '<div class="lines">'
+        log_file = None
         for item in items:
+            if item.entry.source != log_file:
+                log_file = item.entry.source
+                yield f'<div class="file-name">{html.escape(log_file)}</div>'
             yield _log_entry(item)
         yield "</div>"
-    yield "</details>" if group in _FOLDABLE else "</section>"
+    yield "</details>"
 
 
 def _log_entry(item: ShownLogEntry) -> str:
@@ -247,14 +267,15 @@ def _log_entry(item: ShownLogEntry) -> str:
     entry = item.entry
     where = html.escape(entry.place)
     first, *rest = _marked(entry.text, item.decision).split(SEPARATOR)
-    lines = [f'<div class="line">{first}</div>']
+    lines = [f'<div class="line" data-line="{entry.line_no}">{first}</div>']
     hidden = 0
     for line, marked in zip(entry.lines[1:], rest, strict=True):
+        number = f'data-line="{line.line_no}"'
         if "<mark" in marked or line.broken_bytes or not line.line_ending:
-            lines.append(f'<div class="line">{marked}</div>')
+            lines.append(f'<div class="line" {number}>{marked}</div>')
         else:
             hidden += 1
-            lines.append(f'<div class="line plain">{marked}</div>')
+            lines.append(f'<div class="line plain" {number}>{marked}</div>')
     if hidden:
         noun = "log line" if hidden == 1 else "log lines"
         lines.insert(
@@ -266,12 +287,8 @@ def _log_entry(item: ShownLogEntry) -> str:
         )
     else:
         button = '<span class="fold"></span>'
-    count = item.decision.match_count
-    number = (
-        f'<span class="match-count" title="{_plural(count, "match")}">{count}</span>'
-    )
     return (
-        f'<div class="entry" title="{where}">{button}{number}'
+        f'<div class="entry" title="{where}">{button}'
         f'<div class="entry-lines">{"".join(lines)}</div></div>'
     )
 
@@ -331,8 +348,16 @@ def _header(result: ScanResult, header: ReportHeader) -> Iterator[str]:
     made = f"{header.made:%Y-%m-%d %H:%M:%S} UTC, logiosa {__version__}"
     files = ", ".join(path.name for path in result.files) or "none"
     rules = "<br>".join(html.escape(str(path)) for path in header.rule_files)
+    period = "whole day" if result.outside is None else result.outside.period.text
+    line = f"{header.made:%Y-%m-%d %H:%M} UTC · {files} · {period}"
     yield '<div class="bar"><h1>Logiosa report</h1></div>'
+    # One line for the run; its details are folded until the user's click.
     yield "<header>"
+    yield (
+        f'<details id="run"><summary><span class="run-line" '
+        f'title="{html.escape(line)}">{html.escape(line)}</span>'
+        '<span class="run-more">Details</span></summary>'
+    )
     yield "<dl>"
     yield f"<dt>Run</dt><dd>{html.escape(made)}</dd>"
     yield f"<dt>Log files</dt><dd>{html.escape(files)}</dd>"
@@ -347,6 +372,7 @@ def _header(result: ScanResult, header: ReportHeader) -> Iterator[str]:
         '<mark class="show-log-levels">show_log_levels</mark> '
         '<mark class="ignore">ignore</mark></p>'
     )
+    yield "</details>"
     yield "</header>"
     yield (
         '<div id="search"><input type="search" placeholder="Search log lines" '
@@ -424,6 +450,14 @@ _STYLE = (
     + """
 h2 { display: inline-block; }
 .legend mark { padding: 1px 6px; }
+header { padding: 0.5rem 1rem; }
+#run > summary { display: flex; align-items: baseline; gap: 0.75rem; }
+.run-line {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-more { font-size: 0.9rem; color: var(--accent); }
+#run[open] > summary { margin-bottom: 0.5rem; }
 #search {
   position: sticky; top: 0; z-index: 1; margin-top: 1rem; padding: 0.6rem 1rem;
   background: var(--card); border: 1px solid var(--line); border-radius: 10px;
@@ -431,7 +465,7 @@ h2 { display: inline-block; }
 }
 #search input { width: 20rem; max-width: 60%; }
 #count { margin-left: 0.5rem; color: var(--muted); }
-section.group, details.group { border-left-width: 6px; }
+details.group { border-left-width: 6px; }
 .group.critical { border-left-color: var(--critical); }
 .group.static { border-left-color: var(--static); }
 .group.findings { border-left-color: var(--findings); }
@@ -444,9 +478,10 @@ section.group, details.group { border-left-width: 6px; }
 .matches {
   margin-left: 0.5rem; font-size: 0.95rem; font-weight: normal; color: var(--muted);
 }
-.match-count {
-  flex: none; min-width: 2.2em; padding: 3px 4px 0 0; text-align: right;
-  font-size: 0.75rem; color: var(--muted);
+.file-name {
+  padding: 3px 8px; font-size: 0.8rem; font-weight: 600; color: var(--muted);
+  background: var(--accent-soft); border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
 .critical .count { background: var(--critical); }
 .static .count { background: var(--static); }
@@ -455,6 +490,10 @@ section.group, details.group { border-left-width: 6px; }
 summary { cursor: pointer; }
 .folded { display: none; font-weight: normal; font-size: 0.95rem; color: var(--muted); }
 details:not([open]) .folded { display: inline; }
+.folded-headings { display: none; margin: 0.4rem 0 0 1.4rem; padding: 0;
+  list-style: none; font-family: ui-monospace, "Cascadia Mono", monospace;
+  font-size: 0.82rem; color: var(--muted); }
+details:not([open]) .folded-headings { display: block; }
 .lines {
   overflow-x: auto; border: 1px solid var(--line); border-radius: 6px;
 }
@@ -469,6 +508,12 @@ details:not([open]) .folded { display: inline; }
 .line {
   font-family: ui-monospace, "Cascadia Mono", monospace; font-size: 0.82rem;
   white-space: pre; padding: 2px 8px; min-height: 1.2em;
+}
+/* The line number is not text of the log line: search and copy skip it. */
+.line::before {
+  content: attr(data-line); display: inline-block; min-width: 7ch;
+  margin-right: 2ch; text-align: left; color: var(--muted);
+  user-select: none;
 }
 .hidden-note {
   display: none; padding: 0 8px; font-size: 0.8rem; font-style: italic;
@@ -499,6 +544,25 @@ _SCRIPT = """
     button.textContent = collapsed ? "+" : "\u2212";
     button.title = collapsed
       ? "Expand to every log line" : "Collapse to the log lines with a match";
+  }
+  // In lo ui the page keeps the groups the user expanded across analyses.
+  const groups = Array.from(document.querySelectorAll("details.group"));
+  const openGroups = () =>
+    groups.filter((group) => group.open).map((group) => group.classList[1]);
+  if (window.parent !== window) {
+    for (const group of groups) {
+      group.addEventListener("toggle", () => {
+        window.parent.postMessage({ logiosaOpenGroups: openGroups() }, "*");
+      });
+    }
+    window.addEventListener("message", (event) => {
+      if (event.source !== window.parent) return;
+      const names = event.data && event.data.logiosaOpenGroups;
+      if (!Array.isArray(names)) return;
+      for (const group of groups) {
+        if (names.includes(group.classList[1])) group.open = true;
+      }
+    });
   }
   for (const button of document.querySelectorAll("button.fold")) {
     const entry = button.closest(".entry");

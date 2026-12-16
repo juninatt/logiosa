@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -138,9 +139,9 @@ def test_report_holds_the_sections_in_the_order_of_the_terminal(folder: Path) ->
         "<h1>Logiosa report</h1>",
         "<h2>Warnings (1)</h2>",
         '<h2>Critical findings <span class="count">3</span>'
-        '<span class="matches">4 matches</span></h2>',
+        '<span class="matches">4 matches</span>',
         '<h2>Static findings <span class="count">2</span>'
-        '<span class="matches">4 matches</span></h2>',
+        '<span class="matches">4 matches</span>',
         '<h2>Findings <span class="count">2</span>'
         '<span class="matches">4 matches</span>',
         '<h2>Selected by show_log_levels <span class="count">2</span>'
@@ -195,14 +196,8 @@ def test_log_line_stands_under_every_heading_it_matches_across_groups(
     assert "show_log_levels: WARN (2 log entries, 2 matches)" in _section(
         page, "Selected by show_log_levels"
     )
-    entry = (
-        'a.log:8"><span class="fold"></span>'
-        '<span class="match-count" title="3 matches">3</span>'
-    )
-    assert (
-        page.count(f'{entry}<div class="entry-lines"><div class="line">{shown[:20]}')
-        == 3
-    )
+    entry = 'a.log:8"><span class="fold"></span><div class="entry-lines">'
+    assert page.count(f'{entry}<div class="line" data-line="8">{shown[:20]}') == 3
 
 
 def test_show_keyword_that_ignore_cancels_gets_no_heading(folder: Path) -> None:
@@ -241,13 +236,39 @@ def test_header_names_the_run_the_log_files_and_the_rule_files(folder: Path) -> 
     assert "<dt>Log files</dt><dd>a.log</dd>" in page
     assert str(folder / "filtering_rules.yaml") in page
     assert str(folder / "log_format.yaml") in page
-    assert "Time period" not in page
+    assert "<dt>Time period</dt>" not in page
 
 
 def test_header_names_the_time_period_only_when_given(folder: Path) -> None:
     page = _report(folder, "--from", "08:00")
 
     assert "<dt>Time period</dt><dd>--from 08:00</dd>" in page
+
+
+def _run_line(page: str) -> str:
+    header = page[page.index('<details id="run">') :]
+    return header[: header.index("</summary>")]
+
+
+def test_header_shows_one_line_and_folds_the_details(folder: Path) -> None:
+    page = _report(folder)
+    line = _run_line(page)
+
+    assert '<details id="run"><summary>' in page
+    assert re.search(r"\d{4}-\d\d-\d\d \d\d:\d\d UTC · a\.log · whole day", line)
+    assert "<dt>" not in line
+    assert "filtering_rules.yaml" not in line
+    details = page[page.index("</summary>", page.index('<details id="run">')) :]
+    details = details[: details.index("</details>")]
+    assert "UTC, logiosa " in details
+    assert str(folder / "filtering_rules.yaml") in details
+    assert '<p class="legend">Colours:' in details
+
+
+def test_header_line_names_the_time_period(folder: Path) -> None:
+    page = _report(folder, "--from", "08:00", "--to", "09:30")
+
+    assert " · a.log · --from 08:00 --to 09:30<" in _run_line(page)
 
 
 # The terminal
@@ -298,11 +319,129 @@ def _flags() -> CriticalFlags:
     )
 
 
+def test_every_group_can_be_folded_and_opens_folded(folder: Path) -> None:
+    page = _report(folder)
+
+    for css in ("critical", "static", "findings", "show-log-levels"):
+        assert f'<details class="group {css}">' in page
+    assert '<details class="group critical" open' not in page
+    assert '<section class="group' not in page
+    assert page.count("— hidden, click to show") == 4
+
+
 def test_each_group_has_the_colour_of_its_matches(folder: Path) -> None:
     page = _report(folder)
 
-    assert '<section class="group critical">' in page
-    assert '<section class="group static">' in page
-    assert '<details class="group findings" open>' in page
-    assert '<details class="group show-log-levels" open>' in page
+    assert '<details class="group critical">' in page
+    assert '<details class="group static">' in page
+    assert '<details class="group findings">' in page
+    assert '<details class="group show-log-levels">' in page
     assert '<div class="bar"><h1>Logiosa report</h1></div>' in page
+
+
+# Line numbers of the log file, and the file name where the file changes
+
+
+def test_each_log_line_shows_its_line_number_in_the_log_file(folder: Path) -> None:
+    page = _report(folder)
+
+    assert '<div class="line" data-line="2">2026-01-01T08:00:02 ' in page
+    assert '<div class="line" data-line="9">2026-01-01T08:00:09 ' in page
+    assert "match-count" not in page
+
+
+def test_continuation_lines_show_their_own_line_numbers(folder: Path) -> None:
+    (folder / "log_format.yaml").write_text(
+        LOG_FORMAT.replace("pattern: '^'", "pattern: '\\d{4}-'"), encoding="utf-8"
+    )
+    (folder / "a.log").write_text(
+        "2026-01-01T08:00:01 quillon: [INFO] ready\n"
+        "2026-01-01T08:00:02 quillon: [INFO] TimeOut on slot 4\n"
+        "    at quillon.Spool.rotate(Spool.java:42)\n"
+        "    at quillon.Spool.run(Spool.java:7)\n"
+        "2026-01-01T08:00:10 quillon: [INFO] logs fetched\n",
+        encoding="utf-8",
+    )
+
+    page = _report(folder)
+
+    assert '<div class="line" data-line="2">2026-01-01T08:00:02 ' in page
+    assert '<div class="line plain" data-line="3">    at quillon.Spool.rotate' in page
+    assert '<div class="line plain" data-line="4">    at quillon.Spool.run' in page
+
+
+def test_file_name_stands_where_the_log_file_changes(folder: Path) -> None:
+    (folder / "b.log").write_text(
+        "2026-01-02T07:00:01 quillon: [INFO] TimeOut on slot 1\n"
+        "2026-01-02T07:00:02 quillon: [INFO] TimeOut on slot 2\n",
+        encoding="utf-8",
+    )
+    result = runner.invoke(app, ["scan", "a.log", "b.log", "--html", "report.html"])
+    assert result.exit_code == 0, result.output
+    page = (folder / "report.html").read_text(encoding="utf-8")
+    critical = _section(page, "Critical findings")
+    heading = critical[critical.index("<h3>must_show: TimeOut") + 4 :]
+    heading = heading[: heading.find("<h3>") if "<h3>" in heading else None]
+
+    parts = heading.split('<div class="file-name">')[1:]
+
+    assert [part.split("</div>")[0] for part in parts] == ["a.log", "b.log"]
+    assert 'a.log:2"' in parts[0] and 'a.log:9"' in parts[0]
+    assert 'b.log:1"' in parts[1] and 'b.log:2"' in parts[1]
+    assert "a.log:" not in parts[1]
+
+
+# A folded group lists its headings with their counts
+
+
+def _summary(page: str, title: str) -> str:
+    section = _section(page, title)
+    return section[: section.index("</summary>")]
+
+
+def test_folded_group_lists_every_heading_with_its_counts(folder: Path) -> None:
+    page = _report(folder)
+    summary = _summary(page, "Critical findings")
+
+    items = [
+        part.split("</li>")[0]
+        for part in summary.split('<ul class="folded-headings">')[1].split("<li>")[1:]
+    ]
+
+    headings = [
+        part.split("</h3>")[0]
+        for part in _section(page, "Critical findings").split("<h3>")[1:]
+    ]
+    assert items == headings
+    assert "must_show: TimeOut (2 log entries, 2 matches)" in items
+
+
+def test_folded_list_is_shown_only_when_the_group_is_folded(folder: Path) -> None:
+    page = _report(folder)
+
+    assert ".folded-headings { display: none;" in page
+    assert "details:not([open]) .folded-headings { display: block; }" in page
+
+
+def test_group_without_log_entries_has_no_folded_list(folder: Path) -> None:
+    page = _report(folder, "--from", "09:00")
+
+    assert '<ul class="folded-headings">' not in _summary(page, "Findings")
+
+
+def test_line_number_stands_left_in_its_column_with_a_gap(folder: Path) -> None:
+    page = _report(folder)
+    rule = page[page.index(".line::before {") :]
+    rule = rule[: rule.index("}")]
+
+    assert "text-align: left;" in rule
+    assert "margin-right: 2ch;" in rule
+
+
+def test_report_tells_lo_ui_which_groups_are_open(folder: Path) -> None:
+    page = _report(folder)
+    script = page[page.rindex("<script>") :]
+
+    assert 'addEventListener("toggle"' in script
+    assert "window.parent.postMessage({ logiosaOpenGroups:" in script
+    assert "event.source !== window.parent" in script
