@@ -225,10 +225,19 @@ _IGNORE_ALL = [
     KeywordList("ignore", ("quillon",), case_sensitive=True),
     KeywordList("ignore", ("QUILLON",), case_sensitive=False),
     KeywordList("ignore", ("quil",), case_sensitive=True, match_part_of_words=True),
+    # An all rule whose parts stand on every log line below.
+    KeywordList(
+        "ignore",
+        (),
+        case_sensitive=True,
+        match_part_of_words=True,
+        all_rules=((("quillon",), ("quil",)),),
+    ),
 ]
+_IGNORE_IDS = ["exact", "any case", "part", "all rule"]
 
 
-@pytest.mark.parametrize("ignore", _IGNORE_ALL, ids=["exact", "any case", "part"])
+@pytest.mark.parametrize("ignore", _IGNORE_ALL, ids=_IGNORE_IDS)
 @pytest.mark.parametrize(
     "text",
     [
@@ -246,7 +255,7 @@ def test_ignore_cannot_hide_a_critical_finding(ignore: KeywordList, text: str) -
     assert decision.conflicts
 
 
-@pytest.mark.parametrize("ignore", _IGNORE_ALL, ids=["exact", "any case", "part"])
+@pytest.mark.parametrize("ignore", _IGNORE_ALL, ids=_IGNORE_IDS)
 @pytest.mark.parametrize(
     "text",
     [
@@ -286,7 +295,7 @@ def test_ignore_cannot_hide_a_static_finding_without_the_critical_flag(
     assert decision.conflicts
 
 
-@pytest.mark.parametrize("ignore", _IGNORE_ALL, ids=["exact", "any case", "part"])
+@pytest.mark.parametrize("ignore", _IGNORE_ALL, ids=_IGNORE_IDS)
 @pytest.mark.parametrize(
     ("text", "broken_bytes", "line_ending"),
     [

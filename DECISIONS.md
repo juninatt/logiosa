@@ -435,3 +435,34 @@ a field.
 - `rules_history/` grows with every save until the user clears it.
 - A group in the file stays a group; a keyword with a comma is written in
   double quotes.
+
+## D-026 An all rule matches when every part stands in the log entry (2026-12-16)
+
+**Decision:** An entry `all: [part, part, ...]` in `must_show`, `show` or
+`ignore` matches a log entry when every part matches somewhere in it, on
+any of its log lines and in any order. A part is a keyword or a group of
+forms in square brackets, such as `[failed, FAILED]`, of which any one
+counts. The list's `case_sensitive` and `match_part_of_words` apply to
+every part, and a part never matches the found effective log level. Fewer
+than two parts, an empty part and the same part twice are mistakes in
+filtering_rules.yaml.
+
+The rule acts as a keyword of its list: in `must_show` it makes a critical
+finding, in `show` a finding, and in `ignore` it hides with the same
+exceptions as a keyword. Its match is named as in the fields of `lo ui`,
+such as `all: [failed, FAILED], slot 4`, and every place a part matches is
+coloured and counted as a match. In the fields it is one line beginning
+with `all:`; a list that holds an all rule is saved one entry per line.
+
+**Why:** Two words that mean something only together, such as a failure and
+the slot it happened in, often stand on different log lines of one log
+entry, such as the first log line and a line of its stack trace. Matching
+per log entry finds them there, and the place of each part shows why the
+log entry matched.
+
+**Consequences:**
+
+- An all rule in `ignore` never hides a critical finding or a static
+  finding; `tests/test_always_shown.py` has a case for it.
+- Removing an all rule from `must_show` in `lo ui` is confirmed before it
+  is saved, like removing a keyword.

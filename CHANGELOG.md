@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   entry begins, and the log lines after it, such as a stack trace, belong
   to it. Each log entry is decided and shown as a whole, with its place as
   a range such as `a.log:8-11`.
+- An all rule, `all: [part, part, ...]`, in `must_show`, `show` or
+  `ignore` matches a log entry only when every part matches somewhere in
+  it; a part in square brackets lists forms of which any one counts. The
+  fields of `lo ui` show and save it as one line, `all: part, part`.
 - The static rule `long_log_entry` finds a log entry with more log lines
   than its `max_lines` limit in `filtering_rules.yaml`, 200 when it is
   missing.
