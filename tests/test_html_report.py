@@ -399,3 +399,12 @@ def test_group_without_log_entries_has_no_folded_list(folder: Path) -> None:
     page = _report(folder, "--from", "09:00")
 
     assert '<ul class="folded-headings">' not in _summary(page, "Findings")
+
+
+def test_line_number_stands_left_in_its_column_with_a_gap(folder: Path) -> None:
+    page = _report(folder)
+    rule = page[page.index(".line::before {") :]
+    rule = rule[: rule.index("}")]
+
+    assert "text-align: left;" in rule
+    assert "margin-right: 2ch;" in rule

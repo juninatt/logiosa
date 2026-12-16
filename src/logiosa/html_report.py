@@ -488,8 +488,8 @@ details:not([open]) .folded-headings { display: block; }
 }
 /* The line number is not text of the log line: search and copy skip it. */
 .line::before {
-  content: attr(data-line); display: inline-block; min-width: 6ch;
-  margin-right: 1.25ch; text-align: right; color: var(--muted);
+  content: attr(data-line); display: inline-block; min-width: 7ch;
+  margin-right: 2ch; text-align: left; color: var(--muted);
   user-select: none;
 }
 .hidden-note {
